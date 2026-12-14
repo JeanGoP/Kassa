@@ -68,10 +68,13 @@ namespace TPV.Application.Services
             return true;
         }
 
-        public async Task<IEnumerable<VehicleModelDto>> GetModelsAsync(int? brandId = null, bool includeInactive = false)
+        public async Task<IEnumerable<VehicleModelDto>> GetModelsAsync(int? brandId = null, bool includeInactive = false, string? search = null)
         {
+            var term = search?.Trim();
             var models = await _modelRepository.GetAsync(
-                predicate: m => (!brandId.HasValue || m.BrandId == brandId.Value) && (includeInactive || m.IsActive),
+                predicate: m => (!brandId.HasValue || m.BrandId == brandId.Value) && (includeInactive || m.IsActive)
+                    && (string.IsNullOrEmpty(term) || m.Code.Contains(term) || m.Name.Contains(term)
+                        || (m.Alias != null && m.Alias.Contains(term))),
                 orderBy: q => q.OrderBy(m => m.Brand.Name).ThenBy(m => m.Name),
                 includeString: "Brand");
             return models.Select(MapModel);
@@ -84,15 +87,16 @@ namespace TPV.Application.Services
             var code = Required(dto.Code, "El codigo del modelo es obligatorio.").ToUpperInvariant();
             var name = Required(dto.Name, "El nombre del modelo es obligatorio.");
             await EnsureUniqueModelAsync(tenantId, brand.Id, code, name);
-            var model = await _modelRepository.AddAsync(new VehicleModel
+            var model = new VehicleModel
             {
                 TenantId = tenantId,
                 BrandId = brand.Id,
                 Brand = brand,
                 Code = code,
                 Name = name
-            });
-            return MapModel(model);
+            };
+            ApplyModelSpecifications(model, dto.Specifications);
+            return MapModel(await _modelRepository.AddAsync(model));
         }
 
         public async Task<VehicleModelDto?> UpdateModelAsync(int id, SaveVehicleModelDto dto)
@@ -103,6 +107,7 @@ namespace TPV.Application.Services
             var code = Required(dto.Code, "El codigo del modelo es obligatorio.").ToUpperInvariant();
             var name = Required(dto.Name, "El nombre del modelo es obligatorio.");
             await EnsureUniqueModelAsync(model.TenantId, brand.Id, code, name, id);
+            ApplyModelSpecifications(model, dto.Specifications);
             model.BrandId = brand.Id;
             model.Brand = brand;
             model.Code = code;
@@ -158,8 +163,39 @@ namespace TPV.Application.Services
         {
             Id = model.Id, BrandId = model.BrandId, BrandCode = model.Brand?.Code ?? string.Empty,
             BrandName = model.Brand?.Name ?? string.Empty, Code = model.Code, Name = model.Name,
+            ModelYear = model.ModelYear, DisplacementCc = model.DisplacementCc,
+            FuelSystem = model.FuelSystem, Alias = model.Alias,
             IsActive = model.IsActive, CreatedAt = model.CreatedAt, UpdatedAt = model.UpdatedAt
         };
+
+        private static void ApplyModelSpecifications(VehicleModel model, VehicleModelSpecificationsDto? specifications)
+        {
+            if (specifications == null) return;
+
+            if (specifications.ModelYear is < 1900 or > 2100)
+                throw new InvalidOperationException("El año modelo debe estar entre 1900 y 2100.");
+
+            if (specifications.DisplacementCc is decimal cc && (cc <= 0 || cc > 9_999_999.99m || decimal.Round(cc, 2) != cc))
+                throw new InvalidOperationException("El cilindraje debe ser positivo y tener hasta dos decimales.");
+
+            var fuelSystem = specifications.FuelSystem?.Trim().ToUpperInvariant();
+            fuelSystem = fuelSystem switch
+            {
+                "CARBURADOR" or "INYECCION" => fuelSystem,
+                "INYECCIÓN" => "INYECCION",
+                null or "" => null,
+                _ => throw new InvalidOperationException("Seleccione carburador o inyección para la alimentación.")
+            };
+
+            var alias = specifications.Alias?.Trim();
+            if (alias?.Length > 100)
+                throw new InvalidOperationException("El alias debe tener hasta 100 caracteres.");
+
+            model.ModelYear = specifications.ModelYear;
+            model.DisplacementCc = specifications.DisplacementCc;
+            model.FuelSystem = fuelSystem;
+            model.Alias = string.IsNullOrEmpty(alias) ? null : alias;
+        }
 
         private static string Required(string? value, string message) =>
             string.IsNullOrWhiteSpace(value) ? throw new InvalidOperationException(message) : value.Trim();

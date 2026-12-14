@@ -22,17 +22,19 @@ El panel resume ventas, órdenes activas, inventario bajo, clientes nuevos y est
 ## 2. CONFIGURACIÓN INICIAL
 
 1. En ADMINISTRACIÓN > EMPRESAS registre RAZÓN SOCIAL y NIT.
-2. En CATÁLOGOS > SUCURSALES cree cada sede, asígnele MARCA PRINCIPAL y JEFE DE TALLER.
+2. En CATÁLOGOS > SUCURSALES registre cada punto con empresa, centro de costo, tipo de taller, estado, marca y jefe de taller cuando aplique. Consulte sus zonas en UBICACIONES DE BODEGA.
 3. En ADMINISTRACIÓN > ROLES Y PERMISOS configure el acceso mínimo necesario.
 4. En ADMINISTRACIÓN > USUARIOS asigne empresa, sucursal y rol.
 
 ![Sucursales](assets/24_sucursales.png)
 
-Cada sucursal funciona como una bodega. Las ubicaciones representan zonas físicas internas.
+Cada sucursal funciona como una bodega. Una sucursal inactiva conserva sus ubicaciones e información y queda cerrada para nuevos ingresos de taller.
 
 ## 3. CATÁLOGOS
 
 Antes de operar cree categorías, marcas/modelos, productos, clientes y proveedores. Revise los servicios de moto predeterminados y complete el personal de taller.
+
+En MARCAS Y MODELOS, edite la ficha de cada modelo para registrar el año, cilindraje en cc, alimentación y alias cuando se conozcan. El buscador admite el nombre, código o alias.
 
 ![Marcas y modelos](assets/18_marcas_modelos.png)
 
@@ -157,7 +159,7 @@ El VIN o chasis de 17 caracteres es el identificador principal. Abra TALLER > EX
 
 1. Seleccione NUEVO INGRESO. Verifique fecha y hora, seleccione el cliente y asigne un técnico activo de su punto. Registre VIN de 17 caracteres sin I, O ni Q, motor alfanumérico, marca, modelo, año, kilometraje, tipo, origen, estado visual, fotografías y firma del cliente. Use un kilometraje igual o mayor al último del vehículo. La placa se puede omitir a 0 km o cuando el VIN ya tiene placa registrada. La fecha prometida es opcional. La nueva orden recibe un consecutivo por punto y año de ingreso, como P7-2026-000001.
 2. En DIAGNÓSTICO registre el problema informado, la conclusión técnica y la aprobación del cliente. El sistema conserva fecha y responsable.
-3. En TRABAJOS Y REPUESTOS, busque un servicio, revise el precio, el IVA y el tiempo estimado y seleccione el tipo de servicio. Kassa aplica la regla de pagador de su empresa cuando existe. Pulse INICIAR cuando empiece el trabajo. El primer inicio cambia la orden a EN PROCESO y deja el responsable y la hora en el historial. Pulse FINALIZAR y registre las horas reales con hasta dos decimales.
+3. En TRABAJOS Y REPUESTOS, busque un servicio, confirme quién lo ejecutará y revise el precio, el IVA, el tiempo estimado y el tipo de servicio. Pulse INICIAR al comenzar, PAUSAR con motivo si hay una interrupción, REANUDAR al retomar y FINALIZAR al concluir. El tiempo real suma los intervalos trabajados. Las líneas anteriores con horas manuales pueden finalizar con ese valor.
 4. En la misma pestaña, busque los repuestos e insumos e indique cantidad, tipo de línea y tipo de servicio. Revise el pagador y confirme el consumo. Kassa descuenta inventario y vincula el movimiento a la orden.
 5. En CIERRE Y FACTURA revise el diagnóstico, los trabajos, impuestos, repuestos y total estimado. Complete el checklist, registre el usuario que recibe y finalice la orden.
 6. Seleccione el medio de pago y genere la factura. El sistema factura una sola vez los trabajos y repuestos cobrables y deja la orden CERRADA.
@@ -173,6 +175,8 @@ Con un usuario administrador, abra REGLAS DE PAGADOR en EXPEDIENTES. Elija el ti
 ![Pestaña de diagnóstico](assets/11_diagnostico.png)
 
 ![Pestaña de trabajos](assets/12_trabajos_servicios.png)
+
+![Motivo de pausa del cronómetro](assets/12b_cronometro_pausa.png)
 
 ![Pestaña de repuestos](assets/13_repuestos_insumos.png)
 

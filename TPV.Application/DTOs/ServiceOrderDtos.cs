@@ -43,6 +43,7 @@ namespace TPV.Application.DTOs
         public string? DiagnosedByUserId { get; set; }
         public string? DiagnosedByName { get; set; }
         public string Technician { get; set; }
+        public int? TechnicianId { get; set; }
         public string? WorkshopManager { get; set; }
         public string Status { get; set; }
         public DateTime? CancelledAt { get; set; }
@@ -103,8 +104,12 @@ namespace TPV.Application.DTOs
         public int? ProductId { get; set; }
         public string Description { get; set; }
         public string Technician { get; set; }
+        public int? TechnicianId { get; set; }
         public decimal? EstimatedTimeHours { get; set; }
         public decimal? ActualTimeHours { get; set; }
+        public long? MeasuredSeconds { get; set; }
+        public DateTimeOffset? RunningSince { get; set; }
+        public List<ServiceOrderWorkSessionDto> Sessions { get; set; } = new();
         public decimal LaborCost { get; set; }
         public decimal TaxRate { get; set; }
         public string Payer { get; set; } = string.Empty;
@@ -114,11 +119,18 @@ namespace TPV.Application.DTOs
         public string Status { get; set; }
     }
 
+    public record ServiceOrderWorkSessionDto(int Id, int TechnicianId, string TechnicianName,
+        DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string StartedByUserId, string? EndedByUserId,
+        string? EndReason, string? PauseReason);
+
+    public record ServiceOrderTechnicianOptionDto(int Id, string Name);
+
     public class CreateServiceOrderWorkDto
     {
         public int? ProductId { get; set; }
         public string Description { get; set; }
-        public string Technician { get; set; }
+        public string? Technician { get; set; }
+        public int? TechnicianId { get; set; }
         public decimal? EstimatedTimeHours { get; set; }
         public decimal? ActualTimeHours { get; set; }
         public decimal LaborCost { get; set; }
@@ -134,6 +146,10 @@ namespace TPV.Application.DTOs
     {
         public string Status { get; set; }
         public decimal? ActualTimeHours { get; set; }
+        public string? ExpectedStatus { get; set; }
+        public int? ExpectedLastSessionId { get; set; }
+        public string? PauseReason { get; set; }
+        public int? TechnicianId { get; set; }
     }
 
     public class CloseServiceOrderDto
@@ -209,6 +225,7 @@ namespace TPV.Application.DTOs
 
     public class ServiceOrderWorkspaceDto
     {
+        public List<ServiceOrderTechnicianOptionDto> AvailableTechnicians { get; set; } = new();
         public IReadOnlyList<ServiceOrderPayerRuleDto> PayerRules { get; set; } = Array.Empty<ServiceOrderPayerRuleDto>();
         public ServiceOrderDto Order { get; set; } = new();
         public List<ServiceOrderWorkDto> Works { get; set; } = new();

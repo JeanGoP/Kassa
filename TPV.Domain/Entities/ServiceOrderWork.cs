@@ -10,6 +10,7 @@ namespace TPV.Domain.Entities
         public Product? Product { get; set; }
         public string Description { get; set; }
         public string Technician { get; set; }
+        public int? TechnicianId { get; set; }
         public decimal? EstimatedTimeHours { get; set; }
         public decimal? ActualTimeHours { get; set; }
         public decimal LaborCost { get; set; }

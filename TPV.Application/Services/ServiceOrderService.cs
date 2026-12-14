@@ -14,7 +14,7 @@ namespace TPV.Application.Services
         private static readonly string[] OrderTypes = { "GARANTIA", "REVISION_GARANTIA", "MANTENIMIENTO_PROGRAMADO", "REPARACION", "RETORNO", "OTRO" };
         private static readonly string[] Origins = { "TALLER", "GARANTIA", "OTRO" };
         private static readonly string[] PartLineTypes = { "REPUESTO", "INSUMO" };
-        private static readonly string[] WorkStatuses = { "PENDIENTE", "EN_PROCESO", "REALIZADO", "CANCELADO" };
+        private static readonly string[] WorkStatuses = { "PENDIENTE", "EN_PROCESO", "EN_PAUSA", "REALIZADO", "CANCELADO" };
         private readonly IRepository<ServiceOrder> _repository;
         private readonly IRepository<Customer> _customerRepository;
         private readonly IRepository<ServiceOrderWork> _workRepository;
@@ -36,6 +36,8 @@ namespace TPV.Application.Services
         private readonly IApplicationTransaction _transaction;
         private readonly IServiceOrderNumberGenerator _orderNumbers;
         private readonly IServiceOrderPayerRuleService _payerRules;
+        private readonly IRepository<ServiceOrderWorkSession> _workSessions;
+        private readonly TimeProvider _clock;
 
         public ServiceOrderService(
             IRepository<ServiceOrder> repository,
@@ -58,7 +60,9 @@ namespace TPV.Application.Services
             IStockService stockService,
             IApplicationTransaction transaction,
             IServiceOrderNumberGenerator orderNumbers,
-            IServiceOrderPayerRuleService payerRules)
+            IServiceOrderPayerRuleService payerRules,
+            IRepository<ServiceOrderWorkSession> workSessions,
+            TimeProvider clock)
         {
             _repository = repository;
             _customerRepository = customerRepository;
@@ -81,6 +85,8 @@ namespace TPV.Application.Services
             _transaction = transaction;
             _orderNumbers = orderNumbers;
             _payerRules = payerRules;
+            _workSessions = workSessions;
+            _clock = clock;
         }
 
         public async Task<IEnumerable<ServiceOrderDto>> GetAllAsync(string search, string userId)
@@ -122,6 +128,8 @@ namespace TPV.Application.Services
             {
                 throw new InvalidOperationException("No se encontro la sucursal asignada al usuario.");
             }
+            if (!branch.IsActive)
+                throw new InvalidOperationException("La sucursal está inactiva y no admite nuevos ingresos de taller.");
 
             var workshopManagerName = branch.WorkshopManager?.Name ?? branch.ManagerName;
             var tenant = await _tenantRepository.GetByIdAsync(branch.TenantId)
@@ -207,6 +215,7 @@ namespace TPV.Application.Services
                     VisualEvidenceImagesJson = JsonSerializer.Serialize(visualEvidenceImages),
                     IntakeCustomerSignatureDataUrl = intakeSignature,
                     Technician = technician.Name,
+                    TechnicianId = technician.Id,
                     WorkshopManager = workshopManagerName,
                     Status = "ABIERTA"
                 };
@@ -224,6 +233,13 @@ namespace TPV.Application.Services
         {
             var branchId = await _userService.GetUserBranchIdAsync(userId);
             if (!branchId.HasValue) return null;
+
+            if (track)
+            {
+                var allowed = await _repository.GetAsync(o => o.Id == id && o.BranchId == branchId);
+                if (allowed.Count == 0) return null;
+                await _transaction.AcquireLockAsync(FormattableString.Invariant($"Kassa:OT:edicion:{id}"));
+            }
 
             var orders = await _repository.GetAsync(
                 predicate: o => o.Id == id && o.BranchId == branchId,
@@ -259,6 +275,9 @@ namespace TPV.Application.Services
             return new ServiceOrderWorkspaceDto
             {
                 Order = order,
+                AvailableTechnicians = closed ? new() : (await GetEligibleTechniciansAsync(entity))
+                    .OrderBy(t => t.Name).ThenBy(t => t.Id)
+                    .Select(t => new ServiceOrderTechnicianOptionDto(t.Id, t.Name)).ToList(),
                 Works = works,
                 Parts = parts,
                 PayerRules = await _payerRules.GetAsync(entity.TenantId),
@@ -276,7 +295,10 @@ namespace TPV.Application.Services
             };
         }
 
-        public async Task<ServiceOrderDto> SetDiagnosisAsync(int id, ServiceOrderDiagnosisDto dto, string userId)
+        public Task<ServiceOrderDto> SetDiagnosisAsync(int id, ServiceOrderDiagnosisDto dto, string userId) =>
+            _transaction.ExecuteAsync(() => SetDiagnosisCoreAsync(id, dto, userId));
+
+        private async Task<ServiceOrderDto> SetDiagnosisCoreAsync(int id, ServiceOrderDiagnosisDto dto, string userId)
         {
             var entity = await GetOrderInAssignedBranchAsync(id, userId, track: true);
             if (entity == null) return null;
@@ -316,16 +338,31 @@ namespace TPV.Application.Services
         private async Task<IEnumerable<ServiceOrderWorkDto>> LoadWorksAsync(int serviceOrderId)
         {
             var works = await _workRepository.GetAsync(w => w.ServiceOrderId == serviceOrderId);
+            if (works.Count == 0) return Array.Empty<ServiceOrderWorkDto>();
+            var workIds = works.Select(w => w.Id).ToArray();
+            var sessions = (await _workSessions.GetAsync(s => workIds.Contains(s.ServiceOrderWorkId)))
+                .ToLookup(s => s.ServiceOrderWorkId);
+            return works.Select(w => MapWork(w, sessions[w.Id]));
+        }
 
-            return works.Select(w => new ServiceOrderWorkDto
+        private static ServiceOrderWorkDto MapWork(ServiceOrderWork w, IEnumerable<ServiceOrderWorkSession> sessions)
+        {
+            var timeline = sessions.OrderBy(s => s.StartedAt).ThenBy(s => s.Id).ToList();
+            return new ServiceOrderWorkDto
             {
                 Id = w.Id,
                 ServiceOrderId = w.ServiceOrderId,
                 ProductId = w.ProductId,
                 Description = w.Description,
                 Technician = w.Technician,
+                TechnicianId = w.TechnicianId,
                 EstimatedTimeHours = w.EstimatedTimeHours,
                 ActualTimeHours = w.ActualTimeHours,
+                MeasuredSeconds = timeline.Count == 0 ? null : (long)CalculateMeasuredSeconds(timeline),
+                RunningSince = timeline.FirstOrDefault(s => s.EndedAt == null)?.StartedAt,
+                Sessions = timeline.Select(s => new ServiceOrderWorkSessionDto(s.Id, s.TechnicianId,
+                    s.TechnicianName, s.StartedAt, s.EndedAt, s.StartedByUserId, s.EndedByUserId,
+                    s.EndReason, s.PauseReason)).ToList(),
                 LaborCost = w.LaborCost,
                 TaxRate = w.TaxRate,
                 Payer = w.Payer,
@@ -333,7 +370,23 @@ namespace TPV.Application.Services
                 ServiceType = w.ServiceType,
                 MaintenanceReviewMileage = w.MaintenanceReviewMileage,
                 Status = w.Status
-            });
+            };
+        }
+
+        private Task<IReadOnlyList<Technician>> GetEligibleTechniciansAsync(ServiceOrder order) =>
+            _technicianRepository.GetAsync(t => t.TenantId == order.TenantId && t.IsActive
+                && (t.BranchId == null || t.BranchId == order.BranchId));
+
+        private async Task<Technician?> ResolveWorkTechnicianAsync(ServiceOrder order, int? id, string? name)
+        {
+            var eligible = await GetEligibleTechniciansAsync(order);
+            if (id.HasValue)
+                return eligible.FirstOrDefault(t => t.Id == id.Value)
+                    ?? throw new InvalidOperationException("Seleccione un técnico activo de este punto.");
+
+            var matches = eligible.Where(t => string.Equals(t.Name.Trim(), name?.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToList();
+            return matches.Count == 1 ? matches[0] : null;
         }
 
         public Task<ServiceOrderWorkDto> AddWorkAsync(int serviceOrderId, CreateServiceOrderWorkDto dto, string userId) =>
@@ -347,10 +400,14 @@ namespace TPV.Application.Services
             var serviceType = ValidateLineData(dto.ServiceType, dto.MaintenanceReviewMileage, dto.EstimatedTimeHours, dto.ActualTimeHours);
             var description = Clean(dto.Description)
                 ?? throw new InvalidOperationException("La descripcion del trabajo es obligatoria.");
-            var assignedTechnician = Clean(order.Technician)
+            var technician = await ResolveWorkTechnicianAsync(order, dto.TechnicianId ?? order.TechnicianId, order.Technician);
+            var assignedTechnician = technician?.Name ?? Clean(order.Technician)
                 ?? throw new InvalidOperationException("La orden debe tener un tecnico asignado desde el ingreso del vehiculo.");
             if (dto.LaborCost < 0) throw new InvalidOperationException("El valor de la mano de obra no puede ser negativo.");
             ValidateTaxRate(dto.TaxRate);
+            var status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo");
+            if (status == "EN_PAUSA")
+                throw new InvalidOperationException("Inicie el cronómetro antes de pausar el trabajo.");
 
             var rule = (await _payerRules.GetAsync(order.TenantId)).FirstOrDefault(rule => rule.ServiceType == serviceType);
             var billing = ServiceOrderBilling.Resolve(rule?.WorkPayer ?? dto.Payer,
@@ -362,6 +419,7 @@ namespace TPV.Application.Services
                 ProductId = dto.ProductId,
                 Description = description,
                 Technician = assignedTechnician,
+                TechnicianId = technician?.Id,
                 EstimatedTimeHours = dto.EstimatedTimeHours,
                 ActualTimeHours = dto.ActualTimeHours,
                 LaborCost = dto.LaborCost,
@@ -370,29 +428,13 @@ namespace TPV.Application.Services
                 AddsToCustomerTotal = billing.AddsToCustomerTotal,
                 ServiceType = serviceType,
                 MaintenanceReviewMileage = dto.MaintenanceReviewMileage,
-                Status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo")
+                Status = status
             };
 
             await _workRepository.AddAsync(entity);
-            await AdvanceOrderOnWorkAsync(order, entity, userId);
+            await SaveWorkEventAsync(order, entity, userId);
 
-            return new ServiceOrderWorkDto
-            {
-                Id = entity.Id,
-                ServiceOrderId = entity.ServiceOrderId,
-                ProductId = entity.ProductId,
-                Description = entity.Description,
-                Technician = entity.Technician,
-                EstimatedTimeHours = entity.EstimatedTimeHours,
-                ActualTimeHours = entity.ActualTimeHours,
-                LaborCost = entity.LaborCost,
-                TaxRate = entity.TaxRate,
-                Payer = entity.Payer,
-                AddsToCustomerTotal = entity.AddsToCustomerTotal,
-                ServiceType = entity.ServiceType,
-                MaintenanceReviewMileage = entity.MaintenanceReviewMileage,
-                Status = entity.Status
-            };
+            return MapWork(entity, Array.Empty<ServiceOrderWorkSession>());
         }
 
         public Task<ServiceOrderWorkDto> UpdateWorkAsync(int serviceOrderId, int workId, CreateServiceOrderWorkDto dto, string userId) =>
@@ -409,16 +451,33 @@ namespace TPV.Application.Services
             var serviceType = ValidateLineData(dto.ServiceType, dto.MaintenanceReviewMileage, dto.EstimatedTimeHours, dto.ActualTimeHours);
             var description = Clean(dto.Description)
                 ?? throw new InvalidOperationException("La descripcion del trabajo es obligatoria.");
-            var assignedTechnician = Clean(order.Technician)
-                ?? throw new InvalidOperationException("La orden debe tener un tecnico asignado desde el ingreso del vehiculo.");
             if (dto.LaborCost < 0) throw new InvalidOperationException("El valor de la mano de obra no puede ser negativo.");
             ValidateTaxRate(dto.TaxRate);
+            var sessions = await _workSessions.GetAsync(s => s.ServiceOrderWorkId == entity.Id);
+            var status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo");
+            if (sessions.Count > 0)
+            {
+                if (status != entity.Status || (dto.ActualTimeHours.HasValue && dto.ActualTimeHours != entity.ActualTimeHours)
+                    || (dto.TechnicianId.HasValue && dto.TechnicianId != entity.TechnicianId))
+                    throw new InvalidOperationException("Use los controles del cronómetro para cambiar el estado de un trabajo medido.");
+            }
+            else
+            {
+                if (status == "EN_PAUSA")
+                    throw new InvalidOperationException("Inicie el cronómetro antes de pausar el trabajo.");
+                if (dto.TechnicianId.HasValue && dto.TechnicianId != entity.TechnicianId)
+                {
+                    var technician = (await ResolveWorkTechnicianAsync(order, dto.TechnicianId, null))!;
+                    entity.Technician = technician.Name;
+                    entity.TechnicianId = technician.Id;
+                }
+                entity.ActualTimeHours = dto.ActualTimeHours;
+                entity.Status = status;
+            }
 
             entity.ProductId = dto.ProductId;
             entity.Description = description;
-            entity.Technician = assignedTechnician;
             entity.EstimatedTimeHours = dto.EstimatedTimeHours;
-            entity.ActualTimeHours = dto.ActualTimeHours;
             entity.LaborCost = dto.LaborCost;
             entity.TaxRate = dto.TaxRate;
             var rule = (await _payerRules.GetAsync(order.TenantId)).FirstOrDefault(rule => rule.ServiceType == serviceType);
@@ -432,28 +491,11 @@ namespace TPV.Application.Services
             }
             entity.ServiceType = serviceType;
             entity.MaintenanceReviewMileage = dto.MaintenanceReviewMileage;
-            entity.Status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo");
 
             await _workRepository.UpdateAsync(entity);
-            await AdvanceOrderOnWorkAsync(order, entity, userId);
+            await SaveWorkEventAsync(order, entity, userId);
 
-            return new ServiceOrderWorkDto
-            {
-                Id = entity.Id,
-                ServiceOrderId = entity.ServiceOrderId,
-                ProductId = entity.ProductId,
-                Description = entity.Description,
-                Technician = entity.Technician,
-                EstimatedTimeHours = entity.EstimatedTimeHours,
-                ActualTimeHours = entity.ActualTimeHours,
-                LaborCost = entity.LaborCost,
-                TaxRate = entity.TaxRate,
-                Payer = entity.Payer,
-                AddsToCustomerTotal = entity.AddsToCustomerTotal,
-                ServiceType = entity.ServiceType,
-                MaintenanceReviewMileage = entity.MaintenanceReviewMileage,
-                Status = entity.Status
-            };
+            return MapWork(entity, sessions);
         }
 
         public Task<ServiceOrderWorkDto> UpdateWorkStatusAsync(int serviceOrderId, int workId, ServiceOrderWorkStatusDto dto, string userId)
@@ -470,49 +512,104 @@ namespace TPV.Application.Services
             var entity = await _workRepository.GetByIdAsync(workId);
             if (entity == null || entity.ServiceOrderId != serviceOrderId) return null;
 
-            entity.Status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo");
-            if (entity.Status == "REALIZADO")
+            var status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo");
+            var sessions = (await _workSessions.GetAsync(s => s.ServiceOrderWorkId == entity.Id)).ToList();
+            var running = sessions.SingleOrDefault(s => s.EndedAt == null);
+            if (status == entity.Status && (status != "EN_PROCESO" || running != null))
+                return MapWork(entity, sessions);
+            if ((dto.ExpectedStatus != null && dto.ExpectedStatus != entity.Status)
+                || (dto.ExpectedLastSessionId.HasValue && dto.ExpectedLastSessionId.Value != sessions.Select(s => s.Id).DefaultIfEmpty().Max()))
+                throw new InvalidOperationException("El estado del trabajo cambió. Actualice la orden antes de continuar.");
+            if (entity.Status == "CANCELADO" || (entity.Status == "REALIZADO" && status != "PENDIENTE"))
+                throw new InvalidOperationException("El trabajo debe estar pendiente, en proceso o en pausa para realizar esta acción.");
+
+            var now = _clock.GetUtcNow();
+            switch (status)
             {
-                entity.ActualTimeHours = dto.ActualTimeHours ?? entity.ActualTimeHours ?? entity.EstimatedTimeHours;
-                if (!entity.ActualTimeHours.HasValue || entity.ActualTimeHours.Value <= 0)
-                    throw new InvalidOperationException("Registre el tiempo real para finalizar el trabajo.");
+                case "EN_PROCESO":
+                    var technicianId = dto.TechnicianId ?? entity.TechnicianId;
+                    if (sessions.Count > 0 && technicianId != entity.TechnicianId)
+                        throw new InvalidOperationException("El técnico de un trabajo con tiempo medido debe conservarse.");
+                    if (sessions.Count == 0)
+                    {
+                        if (entity.ActualTimeHours > 0)
+                            throw new InvalidOperationException("El trabajo tiene horas manuales. Finalícelo con esas horas o registre otra línea para medir trabajo adicional.");
+                        var technician = await ResolveWorkTechnicianAsync(order, technicianId, entity.Technician)
+                            ?? throw new InvalidOperationException("Seleccione quién va a ejecutar el trabajo antes de iniciarlo.");
+                        entity.TechnicianId = technician.Id;
+                        entity.Technician = technician.Name;
+                    }
+
+                    var session = await _workSessions.AddAsync(new ServiceOrderWorkSession
+                    {
+                        ServiceOrderWorkId = entity.Id,
+                        TechnicianId = entity.TechnicianId!.Value,
+                        TechnicianName = entity.Technician,
+                        StartedAt = now,
+                        StartedByUserId = userId
+                    });
+                    sessions.Add(session);
+                    entity.ActualTimeHours = CalculateMeasuredHours(sessions);
+                    break;
+                case "EN_PAUSA":
+                    if (running == null)
+                        throw new InvalidOperationException("Inicie el cronómetro antes de pausar el trabajo.");
+                    var reason = Clean(dto.PauseReason);
+                    if (reason == null || reason.Length > 300)
+                        throw new InvalidOperationException("Indique el motivo de la pausa (máximo 300 caracteres).");
+                    await EndWorkSessionAsync(running, now, userId, "PAUSA", reason);
+                    entity.ActualTimeHours = CalculateMeasuredHours(sessions);
+                    break;
+                case "REALIZADO":
+                case "CANCELADO":
+                    if (running != null)
+                        await EndWorkSessionAsync(running, now, userId, status == "REALIZADO" ? "FINALIZACION" : "ANULACION");
+                    if (sessions.Count > 0)
+                    {
+                        entity.ActualTimeHours = CalculateMeasuredHours(sessions);
+                    }
+                    else if (status == "REALIZADO")
+                    {
+                        var hours = dto.ActualTimeHours ?? entity.ActualTimeHours;
+                        if (hours is null or <= 0 or > 9999999.99m || hours != decimal.Round(hours.Value, 2))
+                            throw new InvalidOperationException("Registre un tiempo real positivo con hasta dos decimales.");
+                        entity.ActualTimeHours = hours;
+                    }
+                    break;
+                case "PENDIENTE":
+                    if (entity.Status != "REALIZADO")
+                        throw new InvalidOperationException("Solo puede reabrirse un trabajo realizado.");
+                    break;
             }
-            else if (dto.ActualTimeHours.HasValue)
-            {
-                if (dto.ActualTimeHours.Value < 0)
-                    throw new InvalidOperationException("El tiempo real no puede ser negativo.");
-                entity.ActualTimeHours = dto.ActualTimeHours;
-            }
+            entity.Status = status;
             await _workRepository.UpdateAsync(entity);
-
-            await AdvanceOrderOnWorkAsync(order, entity, userId);
-
-            return new ServiceOrderWorkDto
-            {
-                Id = entity.Id,
-                ServiceOrderId = entity.ServiceOrderId,
-                ProductId = entity.ProductId,
-                Description = entity.Description,
-                Technician = entity.Technician,
-                EstimatedTimeHours = entity.EstimatedTimeHours,
-                ActualTimeHours = entity.ActualTimeHours,
-                LaborCost = entity.LaborCost,
-                TaxRate = entity.TaxRate,
-                Payer = entity.Payer,
-                AddsToCustomerTotal = entity.AddsToCustomerTotal,
-                ServiceType = entity.ServiceType,
-                MaintenanceReviewMileage = entity.MaintenanceReviewMileage,
-                Status = entity.Status
-            };
+            await SaveWorkEventAsync(order, entity, userId);
+            return MapWork(entity, sessions);
         }
 
-        private async Task AdvanceOrderOnWorkAsync(ServiceOrder order, ServiceOrderWork work, string userId)
-        {
-            if (order.Status is not ("ABIERTA" or "EN DIAGNOSTICO") || work.Status is not ("EN_PROCESO" or "REALIZADO"))
-                return;
+        private static decimal CalculateMeasuredSeconds(IEnumerable<ServiceOrderWorkSession> sessions) =>
+            sessions.Where(s => s.EndedAt.HasValue)
+                .Sum(s => (decimal)Math.Max(0, (s.EndedAt!.Value - s.StartedAt).Ticks) / TimeSpan.TicksPerSecond);
 
+        private static decimal CalculateMeasuredHours(IEnumerable<ServiceOrderWorkSession> sessions) =>
+            decimal.Round(CalculateMeasuredSeconds(sessions) / 3600m, 2, MidpointRounding.AwayFromZero);
+
+        private Task EndWorkSessionAsync(ServiceOrderWorkSession session, DateTimeOffset now, string userId,
+            string endReason, string? pauseReason = null)
+        {
+            session.EndedAt = now < session.StartedAt ? session.StartedAt : now;
+            session.EndedByUserId = userId;
+            session.EndReason = endReason;
+            session.PauseReason = pauseReason;
+            return _workSessions.UpdateAsync(session);
+        }
+
+        private async Task SaveWorkEventAsync(ServiceOrder order, ServiceOrderWork work, string userId)
+        {
             var previousStatus = order.Status;
-            order.Status = "EN PROCESO";
+            if ((order.Status is "ABIERTA" or "EN DIAGNOSTICO") && (work.Status is "EN_PROCESO" or "REALIZADO"))
+                order.Status = "EN PROCESO";
+
             await _repository.UpdateAsync(order);
             await RecordStatusChangeAsync(order, previousStatus, userId, $"Inicio de trabajos (línea {work.Id})");
         }
@@ -554,7 +651,10 @@ namespace TPV.Application.Services
             });
         }
 
-        public async Task<ServiceOrderPartsResultDto> ConfirmPartsAsync(int serviceOrderId, ConfirmServiceOrderPartsDto dto, string userId)
+        public Task<ServiceOrderPartsResultDto> ConfirmPartsAsync(int serviceOrderId, ConfirmServiceOrderPartsDto dto, string userId) =>
+            _transaction.ExecuteAsync(() => ConfirmPartsCoreAsync(serviceOrderId, dto, userId));
+
+        private async Task<ServiceOrderPartsResultDto> ConfirmPartsCoreAsync(int serviceOrderId, ConfirmServiceOrderPartsDto dto, string userId)
         {
             var order = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (order == null) return null;
@@ -575,132 +675,132 @@ namespace TPV.Application.Services
                 return (Item: item, ServiceType: serviceType, LineType: lineType, Billing: billing);
             }).ToList();
 
-            return await _transaction.ExecuteAsync(async () =>
+            var createdParts = new List<(ServiceOrderPart Part, Product Product)>();
+            foreach (var (requestItem, serviceType, lineType, billing) in items)
             {
-                var createdParts = new List<(ServiceOrderPart Part, Product Product)>();
-                foreach (var (requestItem, serviceType, lineType, billing) in items)
+                var product = (await _productRepository.GetAsync(
+                    p => p.Id == requestItem.ProductId,
+                    includeString: "UnitConversions")).FirstOrDefault()
+                    ?? throw new InvalidOperationException($"Producto {requestItem.ProductId} no encontrado.");
+                if (product.TenantId != order.TenantId)
+                    throw new InvalidOperationException("El producto no pertenece a la empresa de la orden.");
+
+                var unitId = requestItem.UnitOfMeasureId ?? product.SaleUnitId ?? product.BaseUnitId
+                    ?? throw new InvalidOperationException($"El producto '{product.Name}' no tiene unidad de salida configurada.");
+                var unit = await _unitRepository.GetByIdAsync(unitId)
+                    ?? throw new InvalidOperationException("La unidad seleccionada no existe.");
+                var factor = product.BaseUnitId == unitId
+                    ? 1m
+                    : product.UnitConversions.FirstOrDefault(c => c.UnitOfMeasureId == unitId)?.FactorToBase ?? 0m;
+                if (factor <= 0)
+                    throw new InvalidOperationException($"No existe conversion de {unit.Code} a la unidad base de '{product.Name}'.");
+                if (!product.AllowsFractionalQuantity && requestItem.Quantity != decimal.Truncate(requestItem.Quantity))
+                    throw new InvalidOperationException($"El producto '{product.Name}' no admite cantidades fraccionadas.");
+
+                var stock = (await _stockRepository.GetAsync(
+                    s => s.ProductId == product.Id && s.BranchId == order.BranchId.Value)).FirstOrDefault();
+                var baseQuantity = requestItem.Quantity * factor;
+                if (stock == null || stock.Quantity < baseQuantity)
+                    throw new InvalidOperationException($"Stock insuficiente para '{product.Name}'. Disponible: {stock?.Quantity ?? 0} en unidad base.");
+
+                var unitPrice = product.Price;
+                if (stock.Cost > 0 && (product.ProfitabilityPercentage ?? 0) > 0)
                 {
-                    var product = (await _productRepository.GetAsync(
-                        p => p.Id == requestItem.ProductId,
-                        includeString: "UnitConversions")).FirstOrDefault()
-                        ?? throw new InvalidOperationException($"Producto {requestItem.ProductId} no encontrado.");
-                    if (product.TenantId != order.TenantId)
-                        throw new InvalidOperationException("El producto no pertenece a la empresa de la orden.");
-
-                    var unitId = requestItem.UnitOfMeasureId ?? product.SaleUnitId ?? product.BaseUnitId
-                        ?? throw new InvalidOperationException($"El producto '{product.Name}' no tiene unidad de salida configurada.");
-                    var unit = await _unitRepository.GetByIdAsync(unitId)
-                        ?? throw new InvalidOperationException("La unidad seleccionada no existe.");
-                    var factor = product.BaseUnitId == unitId
-                        ? 1m
-                        : product.UnitConversions.FirstOrDefault(c => c.UnitOfMeasureId == unitId)?.FactorToBase ?? 0m;
-                    if (factor <= 0)
-                        throw new InvalidOperationException($"No existe conversion de {unit.Code} a la unidad base de '{product.Name}'.");
-                    if (!product.AllowsFractionalQuantity && requestItem.Quantity != decimal.Truncate(requestItem.Quantity))
-                        throw new InvalidOperationException($"El producto '{product.Name}' no admite cantidades fraccionadas.");
-
-                    var stock = (await _stockRepository.GetAsync(
-                        s => s.ProductId == product.Id && s.BranchId == order.BranchId.Value)).FirstOrDefault();
-                    var baseQuantity = requestItem.Quantity * factor;
-                    if (stock == null || stock.Quantity < baseQuantity)
-                        throw new InvalidOperationException($"Stock insuficiente para '{product.Name}'. Disponible: {stock?.Quantity ?? 0} en unidad base.");
-
-                    var unitPrice = product.Price;
-                    if (stock.Cost > 0 && (product.ProfitabilityPercentage ?? 0) > 0)
-                    {
-                        unitPrice = stock.Cost * factor * (1 + product.ProfitabilityPercentage.Value / 100m);
-                        if (product.PriceIncludesIva && product.IvaRate > 0)
-                            unitPrice *= 1 + product.IvaRate / 100m;
-                        unitPrice = decimal.Round(unitPrice, 2);
-                    }
-
-                    var discountType = string.IsNullOrWhiteSpace(requestItem.DiscountType)
-                        ? "NONE"
-                        : requestItem.DiscountType.Trim().ToUpperInvariant();
-                    if (discountType is not ("NONE" or "PERCENT" or "FIXED"))
-                        throw new InvalidOperationException("El tipo de descuento no es valido.");
-                    var listedAmount = unitPrice * requestItem.Quantity;
-                    var discountAmount = discountType == "PERCENT"
-                        ? decimal.Round(listedAmount * Math.Min(requestItem.DiscountValue, 100m) / 100m, 2)
-                        : discountType == "FIXED" ? Math.Min(requestItem.DiscountValue, listedAmount) : 0m;
-
-                    var part = new ServiceOrderPart
-                    {
-                        ServiceOrderId = serviceOrderId,
-                        ProductId = product.Id,
-                        Quantity = requestItem.Quantity,
-                        UnitOfMeasureId = unit.Id,
-                        UnitCode = unit.Code,
-                        QuantityBase = baseQuantity,
-                        LineType = lineType,
-                        Payer = billing.Payer,
-                        AddsToCustomerTotal = billing.AddsToCustomerTotal,
-                        ServiceType = serviceType,
-                        MaintenanceReviewMileage = requestItem.MaintenanceReviewMileage,
-                        Technician = Clean(requestItem.Technician),
-                        EstimatedTimeHours = requestItem.EstimatedTimeHours,
-                        ActualTimeHours = requestItem.ActualTimeHours,
-                        UnitPrice = unitPrice,
-                        DiscountType = discountType,
-                        DiscountValue = requestItem.DiscountValue,
-                        DiscountAmount = discountAmount,
-                        SubTotal = listedAmount - discountAmount
-                    };
-
-                    await _partRepository.AddAsync(part);
-                    await _stockService.ApplyMovementAsync(
-                        product.Id,
-                        order.BranchId.Value,
-                        requestItem.Quantity,
-                        unit.Id,
-                        false,
-                        "CONSUMO_TALLER",
-                        "ORDEN_SERVICIO",
-                        order.Id,
-                        order.OrderNumber,
-                        $"Consumo en orden {order.OrderNumber}",
-                        null,
-                        userId);
-                    createdParts.Add((part, product));
+                    unitPrice = stock.Cost * factor * (1 + product.ProfitabilityPercentage.Value / 100m);
+                    if (product.PriceIncludesIva && product.IvaRate > 0)
+                        unitPrice *= 1 + product.IvaRate / 100m;
+                    unitPrice = decimal.Round(unitPrice, 2);
                 }
 
-                var partsDtos = createdParts.Select(row => new ServiceOrderPartDto
-                {
-                    Id = row.Part.Id,
-                    ServiceOrderId = row.Part.ServiceOrderId,
-                    ProductId = row.Part.ProductId,
-                    ProductName = row.Product.Name,
-                    SKU = row.Product.SKU,
-                    Quantity = row.Part.Quantity,
-                    UnitOfMeasureId = row.Part.UnitOfMeasureId,
-                    UnitCode = row.Part.UnitCode,
-                    QuantityBase = row.Part.QuantityBase,
-                    LineType = row.Part.LineType,
-                    Payer = row.Part.Payer,
-                    AddsToCustomerTotal = row.Part.AddsToCustomerTotal,
-                    ServiceType = row.Part.ServiceType,
-                    MaintenanceReviewMileage = row.Part.MaintenanceReviewMileage,
-                    Technician = row.Part.Technician,
-                    EstimatedTimeHours = row.Part.EstimatedTimeHours,
-                    ActualTimeHours = row.Part.ActualTimeHours,
-                    UnitPrice = row.Part.UnitPrice,
-                    DiscountType = row.Part.DiscountType,
-                    DiscountValue = row.Part.DiscountValue,
-                    DiscountAmount = row.Part.DiscountAmount,
-                    SubTotal = row.Part.SubTotal
-                }).ToList();
+                var discountType = string.IsNullOrWhiteSpace(requestItem.DiscountType)
+                    ? "NONE"
+                    : requestItem.DiscountType.Trim().ToUpperInvariant();
+                if (discountType is not ("NONE" or "PERCENT" or "FIXED"))
+                    throw new InvalidOperationException("El tipo de descuento no es valido.");
+                var listedAmount = unitPrice * requestItem.Quantity;
+                var discountAmount = discountType == "PERCENT"
+                    ? decimal.Round(listedAmount * Math.Min(requestItem.DiscountValue, 100m) / 100m, 2)
+                    : discountType == "FIXED" ? Math.Min(requestItem.DiscountValue, listedAmount) : 0m;
 
-                return new ServiceOrderPartsResultDto
+                var part = new ServiceOrderPart
                 {
                     ServiceOrderId = serviceOrderId,
-                    DocumentNumber = order.OrderNumber,
-                    Total = partsDtos.Where(p => p.AddsToCustomerTotal).Sum(p => p.SubTotal),
-                    Parts = partsDtos
+                    ProductId = product.Id,
+                    Quantity = requestItem.Quantity,
+                    UnitOfMeasureId = unit.Id,
+                    UnitCode = unit.Code,
+                    QuantityBase = baseQuantity,
+                    LineType = lineType,
+                    Payer = billing.Payer,
+                    AddsToCustomerTotal = billing.AddsToCustomerTotal,
+                    ServiceType = serviceType,
+                    MaintenanceReviewMileage = requestItem.MaintenanceReviewMileage,
+                    Technician = Clean(requestItem.Technician),
+                    EstimatedTimeHours = requestItem.EstimatedTimeHours,
+                    ActualTimeHours = requestItem.ActualTimeHours,
+                    UnitPrice = unitPrice,
+                    DiscountType = discountType,
+                    DiscountValue = requestItem.DiscountValue,
+                    DiscountAmount = discountAmount,
+                    SubTotal = listedAmount - discountAmount
                 };
-            });
+
+                await _partRepository.AddAsync(part);
+                await _stockService.ApplyMovementAsync(
+                    product.Id,
+                    order.BranchId.Value,
+                    requestItem.Quantity,
+                    unit.Id,
+                    false,
+                    "CONSUMO_TALLER",
+                    "ORDEN_SERVICIO",
+                    order.Id,
+                    order.OrderNumber,
+                    $"Consumo en orden {order.OrderNumber}",
+                    null,
+                    userId);
+                createdParts.Add((part, product));
+            }
+
+            var partsDtos = createdParts.Select(row => new ServiceOrderPartDto
+            {
+                Id = row.Part.Id,
+                ServiceOrderId = row.Part.ServiceOrderId,
+                ProductId = row.Part.ProductId,
+                ProductName = row.Product.Name,
+                SKU = row.Product.SKU,
+                Quantity = row.Part.Quantity,
+                UnitOfMeasureId = row.Part.UnitOfMeasureId,
+                UnitCode = row.Part.UnitCode,
+                QuantityBase = row.Part.QuantityBase,
+                LineType = row.Part.LineType,
+                Payer = row.Part.Payer,
+                AddsToCustomerTotal = row.Part.AddsToCustomerTotal,
+                ServiceType = row.Part.ServiceType,
+                MaintenanceReviewMileage = row.Part.MaintenanceReviewMileage,
+                Technician = row.Part.Technician,
+                EstimatedTimeHours = row.Part.EstimatedTimeHours,
+                ActualTimeHours = row.Part.ActualTimeHours,
+                UnitPrice = row.Part.UnitPrice,
+                DiscountType = row.Part.DiscountType,
+                DiscountValue = row.Part.DiscountValue,
+                DiscountAmount = row.Part.DiscountAmount,
+                SubTotal = row.Part.SubTotal
+            }).ToList();
+
+            return new ServiceOrderPartsResultDto
+            {
+                ServiceOrderId = serviceOrderId,
+                DocumentNumber = order.OrderNumber,
+                Total = partsDtos.Where(p => p.AddsToCustomerTotal).Sum(p => p.SubTotal),
+                Parts = partsDtos
+            };
         }
 
-        public async Task<ServiceOrderDto> CloseOrderAsync(int serviceOrderId, CloseServiceOrderDto dto, string userId)
+        public Task<ServiceOrderDto> CloseOrderAsync(int serviceOrderId, CloseServiceOrderDto dto, string userId) =>
+            _transaction.ExecuteAsync(() => CloseOrderCoreAsync(serviceOrderId, dto, userId));
+
+        private async Task<ServiceOrderDto> CloseOrderCoreAsync(int serviceOrderId, CloseServiceOrderDto dto, string userId)
         {
             var entity = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (entity == null) return null;
@@ -740,7 +840,10 @@ namespace TPV.Application.Services
             return MapToDto(entity, customer);
         }
 
-        public async Task<ServiceOrderDto> CancelOrderAsync(int serviceOrderId, CancelServiceOrderDto dto, string userId)
+        public Task<ServiceOrderDto> CancelOrderAsync(int serviceOrderId, CancelServiceOrderDto dto, string userId) =>
+            _transaction.ExecuteAsync(() => CancelOrderCoreAsync(serviceOrderId, dto, userId));
+
+        private async Task<ServiceOrderDto> CancelOrderCoreAsync(int serviceOrderId, CancelServiceOrderDto dto, string userId)
         {
             var entity = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (entity == null) return null;
@@ -752,8 +855,26 @@ namespace TPV.Application.Services
                 : dto.Reason.Trim();
             var changedByName = await _userService.GetUserDisplayNameAsync(userId);
             var previousStatus = entity.Status;
+            var cancelledAt = _clock.GetUtcNow();
+            var works = await _workRepository.GetAsync(w => w.ServiceOrderId == serviceOrderId
+                && (w.Status == "EN_PROCESO" || w.Status == "EN_PAUSA"));
+            if (works.Count > 0)
+            {
+                var ids = works.Select(w => w.Id).ToArray();
+                var sessions = (await _workSessions.GetAsync(s => ids.Contains(s.ServiceOrderWorkId)))
+                    .ToLookup(s => s.ServiceOrderWorkId);
+                foreach (var work in works.Where(w => sessions.Contains(w.Id)))
+                {
+                    var timeline = sessions[work.Id];
+                    var running = timeline.SingleOrDefault(s => s.EndedAt == null);
+                    if (running != null) await EndWorkSessionAsync(running, cancelledAt, userId, "ANULACION");
+                    work.ActualTimeHours = CalculateMeasuredHours(timeline);
+                    work.Status = "CANCELADO";
+                    await _workRepository.UpdateAsync(work);
+                }
+            }
             entity.Status = "CANCELADA";
-            entity.CancelledAt = DateTime.UtcNow;
+            entity.CancelledAt = cancelledAt.UtcDateTime;
             entity.CancellationReason = reason;
             entity.CancelledByUserId = userId;
             entity.CancelledByName = changedByName;
@@ -1002,6 +1123,7 @@ namespace TPV.Application.Services
                 DiagnosedByUserId = entity.DiagnosedByUserId,
                 DiagnosedByName = entity.DiagnosedByName,
                 Technician = entity.Technician,
+                TechnicianId = entity.TechnicianId,
                 WorkshopManager = entity.WorkshopManager,
                 Status = entity.Status,
                 CancelledAt = entity.CancelledAt,

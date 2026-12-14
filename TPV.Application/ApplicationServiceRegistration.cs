@@ -11,6 +11,7 @@ namespace TPV.Application
         public static IServiceCollection AddApplicationServices(this IServiceCollection services, IConfiguration configuration)
         {
             services.Configure<MatiasSettings>(configuration.GetSection("Matias"));
+            services.AddSingleton(TimeProvider.System);
 
             services.AddScoped<IProductService, ProductService>();
             services.AddScoped<ISalesService, SalesService>();

@@ -94,7 +94,9 @@ namespace TPV.Web.Controllers.Api
             if (!string.IsNullOrWhiteSpace(query.Technician))
             {
                 var technician = query.Technician.Trim();
-                orders = orders.Where(order => order.Technician.Contains(technician));
+                orders = orders.Where(order => order.Technician.Contains(technician)
+                    || dbContext.ServiceOrderWorks.Any(work => work.ServiceOrderId == order.Id
+                        && work.Technician.Contains(technician)));
             }
             if (!string.IsNullOrWhiteSpace(query.OrderType))
             {

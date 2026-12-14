@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using TPV.Domain.Common;
 
 namespace TPV.Domain.Entities
@@ -10,6 +11,10 @@ namespace TPV.Domain.Entities
         public string Address { get; set; }
         public string Phone { get; set; }
         public string Email { get; set; }
+        [MaxLength(80)]
+        public string? CostCenter { get; set; }
+        [MaxLength(20)]
+        public string? WorkshopType { get; set; }
         public string? ManagerName { get; set; }
         public int? WorkshopManagerId { get; set; }
         public WorkshopManager? WorkshopManager { get; set; }

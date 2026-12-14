@@ -42,6 +42,7 @@ namespace TPV.Infrastructure.Persistence
         public DbSet<ServiceOrder> ServiceOrders { get; set; }
         public DbSet<ServiceOrderPayerRule> ServiceOrderPayerRules { get; set; }
         public DbSet<ServiceOrderWork> ServiceOrderWorks { get; set; }
+        public DbSet<ServiceOrderWorkSession> ServiceOrderWorkSessions { get; set; }
         public DbSet<ServiceOrderPart> ServiceOrderParts { get; set; }
         public DbSet<ServiceOrderStatusHistory> ServiceOrderStatusHistories { get; set; }
         public DbSet<Technician> Technicians { get; set; }
@@ -681,6 +682,12 @@ namespace TPV.Infrastructure.Persistence
             builder.Entity<VehicleModel>()
                 .Property(m => m.Name)
                 .HasMaxLength(120);
+            builder.Entity<VehicleModel>()
+                .Property(m => m.DisplacementCc).HasColumnType("decimal(9,2)");
+            builder.Entity<VehicleModel>()
+                .Property(m => m.FuelSystem).HasMaxLength(20);
+            builder.Entity<VehicleModel>()
+                .Property(m => m.Alias).HasMaxLength(100);
 
             builder.Entity<VehicleModel>()
                 .HasIndex(m => new { m.TenantId, m.BrandId, m.Code })
@@ -1053,6 +1060,18 @@ namespace TPV.Infrastructure.Persistence
             builder.Entity<ServiceOrderWork>()
                 .Property(w => w.ActualTimeHours)
                 .HasColumnType("decimal(9,2)");
+
+            builder.Entity<ServiceOrderWorkSession>(session =>
+            {
+                session.HasOne(s => s.Work).WithMany().HasForeignKey(s => s.ServiceOrderWorkId);
+                session.HasIndex(s => new { s.ServiceOrderWorkId, s.StartedAt });
+                session.HasIndex(s => s.ServiceOrderWorkId, "IX_ServiceOrderWorkSessions_ActiveWork")
+                    .IsUnique().HasFilter("[EndedAt] IS NULL");
+                session.Property(s => s.StartedByUserId).HasMaxLength(450);
+                session.Property(s => s.EndedByUserId).HasMaxLength(450);
+                session.Property(s => s.EndReason).HasMaxLength(20);
+                session.Property(s => s.PauseReason).HasMaxLength(300);
+            });
 
             builder.Entity<ServiceOrderPart>()
                 .Property(p => p.UnitPrice)

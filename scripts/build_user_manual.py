@@ -305,9 +305,12 @@ def build_docx() -> None:
     add_procedure(doc, "Crear una sucursal", [
         "Abra CATÁLOGOS > SUCURSALES y seleccione NUEVA SUCURSAL.",
         "Registre nombre, dirección, teléfono, correo, departamento y ciudad.",
+        "Confirme la empresa. Si administra varias empresas, selecciónela al crear el punto.",
+        "Ingrese el código de CENTRO DE COSTO, elija TIPO DE TALLER PROPIO o TERCERIZADO y confirme el ESTADO.",
         "Asigne la MARCA PRINCIPAL y, cuando aplique, el JEFE DE TALLER.",
-        "Guarde. Después cree las ubicaciones físicas desde INVENTARIO.",
-    ], "En Kassa cada sucursal funciona como una bodega. Las ubicaciones representan zonas internas como RECEPCIÓN, ESTANTE A o MOSTRADOR.")
+        "Guarde y despliegue UBICACIONES DE BODEGA para consultar las zonas registradas. Cree nuevas ubicaciones desde INVENTARIO.",
+    ], "Una sucursal inactiva conserva su información y sus ubicaciones. No admite nuevos ingresos de taller.")
+    add_figure(doc, "24a_editar_sucursal.png", "Empresa, centro de costo, tipo de taller y estado del punto.")
     add_figure(doc, "30_usuarios.png", "Figura 5. Administración de usuarios.")
     add_procedure(doc, "Crear un usuario", [
         "Abra ADMINISTRACIÓN > USUARIOS y seleccione NUEVO USUARIO.",
@@ -335,7 +338,8 @@ def build_docx() -> None:
     add_procedure(doc, "Registrar marcas y modelos", [
         "Abra CATÁLOGOS > MARCAS Y MODELOS.",
         "Cree primero la MARCA.",
-        "Seleccione la marca y agregue cada MODELO asociado.",
+        "En MODELOS, seleccione la marca y cree o edite la ficha. Complete año modelo, cilindraje en cc, alimentación y alias cuando se conozcan.",
+        "Guarde. Busque por nombre, código o alias para encontrar el modelo.",
         "Use estos registros al crear vehículos, productos y aplicabilidades.",
     ], "La marca pertenece al vehículo, artículo o documento. No debe deducirse únicamente por la sucursal.")
     add_figure(doc, "16b_nuevo_producto.png", "Figura 9. Formulario avanzado de producto y sus pestañas.", 6.35)
@@ -542,12 +546,16 @@ def build_docx() -> None:
     add_procedure(doc, "Etapa 3: asignar trabajos", [
         "En el mismo expediente, abra TRABAJOS Y REPUESTOS.",
         "Busque y agregue los servicios aprobados desde el catálogo.",
-        "Compruebe el técnico heredado del ingreso y revise el tiempo, el precio fijo y el IVA del catálogo. Si ajusta el tiempo estimado, use horas con hasta dos decimales, por ejemplo 0,33.",
+        "Confirme el TÉCNICO DEL TRABAJO. Por defecto se toma el del ingreso. Puede seleccionar a otro técnico habilitado para ese punto.",
+        "Revise tiempo estimado, precio fijo e IVA. Use horas con hasta dos decimales cuando ajuste el estimado.",
         "Seleccione el tipo de servicio. Si la empresa tiene una regla, Kassa muestra el pagador y si la línea suma a la factura. Si falta una regla, elija los valores de la línea.",
         "Guarde el trabajo. El formulario recupera sus valores iniciales para el próximo registro.",
-        "En la fila del trabajo pulse INICIAR. El primer inicio deja la orden EN PROCESO y registra el responsable y la hora.",
-        "Pulse FINALIZAR en la línea y registre las horas reales con hasta dos decimales.",
+        "Pulse INICIAR cuando empiece el trabajo. El primer inicio registra fecha y responsable y deja la orden EN PROCESO.",
+        "Pulse PAUSAR e indique el motivo. Pulse REANUDAR para abrir un nuevo intervalo. Consulte los motivos en el detalle de pausas de la línea.",
+        "Pulse FINALIZAR. Kassa muestra el tiempo real acumulado de los intervalos trabajados.",
     ])
+    add_figure(doc, "12b_cronometro_pausa.png", "Registro del motivo de una pausa.")
+    add_note(doc, "Trabajo con horas manuales", "Las líneas anteriores con tiempo manual pueden finalizar con sus horas registradas. Si necesita medir trabajo adicional, agréguelo en una línea nueva.")
     add_figure(doc, "13_repuestos_insumos.png", "Figura 29. Sección de repuestos e insumos dentro de trabajos.")
     add_procedure(doc, "Etapa 4: cargar repuestos e insumos", [
         "Permanezca en TRABAJOS Y REPUESTOS y ubique la sección de artículos.",
@@ -701,17 +709,19 @@ El panel resume ventas, órdenes activas, inventario bajo, clientes nuevos y est
 ## 2. CONFIGURACIÓN INICIAL
 
 1. En ADMINISTRACIÓN > EMPRESAS registre RAZÓN SOCIAL y NIT.
-2. En CATÁLOGOS > SUCURSALES cree cada sede, asígnele MARCA PRINCIPAL y JEFE DE TALLER.
+2. En CATÁLOGOS > SUCURSALES registre cada punto con empresa, centro de costo, tipo de taller, estado, marca y jefe de taller cuando aplique. Consulte sus zonas en UBICACIONES DE BODEGA.
 3. En ADMINISTRACIÓN > ROLES Y PERMISOS configure el acceso mínimo necesario.
 4. En ADMINISTRACIÓN > USUARIOS asigne empresa, sucursal y rol.
 
 ![Sucursales](assets/24_sucursales.png)
 
-Cada sucursal funciona como una bodega. Las ubicaciones representan zonas físicas internas.
+Cada sucursal funciona como una bodega. Una sucursal inactiva conserva sus ubicaciones e información y queda cerrada para nuevos ingresos de taller.
 
 ## 3. CATÁLOGOS
 
 Antes de operar cree categorías, marcas/modelos, productos, clientes y proveedores. Revise los servicios de moto predeterminados y complete el personal de taller.
+
+En MARCAS Y MODELOS, edite la ficha de cada modelo para registrar el año, cilindraje en cc, alimentación y alias cuando se conozcan. El buscador admite el nombre, código o alias.
 
 ![Marcas y modelos](assets/18_marcas_modelos.png)
 
@@ -836,7 +846,7 @@ El VIN o chasis de 17 caracteres es el identificador principal. Abra TALLER > EX
 
 1. Seleccione NUEVO INGRESO. Verifique fecha y hora, seleccione el cliente y asigne un técnico activo de su punto. Registre VIN de 17 caracteres sin I, O ni Q, motor alfanumérico, marca, modelo, año, kilometraje, tipo, origen, estado visual, fotografías y firma del cliente. Use un kilometraje igual o mayor al último del vehículo. La placa se puede omitir a 0 km o cuando el VIN ya tiene placa registrada. La fecha prometida es opcional. La nueva orden recibe un consecutivo por punto y año de ingreso, como P7-2026-000001.
 2. En DIAGNÓSTICO registre el problema informado, la conclusión técnica y la aprobación del cliente. El sistema conserva fecha y responsable.
-3. En TRABAJOS Y REPUESTOS, busque un servicio, revise el precio, el IVA y el tiempo estimado y seleccione el tipo de servicio. Kassa aplica la regla de pagador de su empresa cuando existe. Pulse INICIAR cuando empiece el trabajo. El primer inicio cambia la orden a EN PROCESO y deja el responsable y la hora en el historial. Pulse FINALIZAR y registre las horas reales con hasta dos decimales.
+3. En TRABAJOS Y REPUESTOS, busque un servicio, confirme quién lo ejecutará y revise el precio, el IVA, el tiempo estimado y el tipo de servicio. Pulse INICIAR al comenzar, PAUSAR con motivo si hay una interrupción, REANUDAR al retomar y FINALIZAR al concluir. El tiempo real suma los intervalos trabajados. Las líneas anteriores con horas manuales pueden finalizar con ese valor.
 4. En la misma pestaña, busque los repuestos e insumos e indique cantidad, tipo de línea y tipo de servicio. Revise el pagador y confirme el consumo. Kassa descuenta inventario y vincula el movimiento a la orden.
 5. En CIERRE Y FACTURA revise el diagnóstico, los trabajos, impuestos, repuestos y total estimado. Complete el checklist, registre el usuario que recibe y finalice la orden.
 6. Seleccione el medio de pago y genere la factura. El sistema factura una sola vez los trabajos y repuestos cobrables y deja la orden CERRADA.
@@ -852,6 +862,8 @@ Con un usuario administrador, abra REGLAS DE PAGADOR en EXPEDIENTES. Elija el ti
 ![Pestaña de diagnóstico](assets/11_diagnostico.png)
 
 ![Pestaña de trabajos](assets/12_trabajos_servicios.png)
+
+![Motivo de pausa del cronómetro](assets/12b_cronometro_pausa.png)
 
 ![Pestaña de repuestos](assets/13_repuestos_insumos.png)
 

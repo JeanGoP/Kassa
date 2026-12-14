@@ -10,7 +10,7 @@ namespace TPV.Application.Interfaces
         Task<BrandDto> CreateBrandAsync(SaveBrandDto dto);
         Task<BrandDto?> UpdateBrandAsync(int id, SaveBrandDto dto);
         Task<bool> DeactivateBrandAsync(int id);
-        Task<IEnumerable<VehicleModelDto>> GetModelsAsync(int? brandId = null, bool includeInactive = false);
+        Task<IEnumerable<VehicleModelDto>> GetModelsAsync(int? brandId = null, bool includeInactive = false, string? search = null);
         Task<VehicleModelDto> CreateModelAsync(SaveVehicleModelDto dto);
         Task<VehicleModelDto?> UpdateModelAsync(int id, SaveVehicleModelDto dto);
         Task<bool> DeactivateModelAsync(int id);

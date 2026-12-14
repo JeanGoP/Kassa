@@ -16,6 +16,8 @@ import {
 import Swal from 'sweetalert2';
 import api from '../api/axios';
 import { ServiceOrderPayerSettings } from '../components/ServiceOrderPayerSettings';
+import { ServiceOrderWorkTable } from '../components/ServiceOrderWorkTable';
+import type { ServiceOrderWork, WorkStatusAction } from '../components/ServiceOrderWorkTable';
 import { useAuth } from '../context/AuthContext';
 import { serviceOrderPayers, serviceOrderWorkTypes } from '../utils/serviceOrderPayers';
 import type { ServiceOrderPayer, ServiceOrderPayerRule, ServiceOrderWorkType } from '../utils/serviceOrderPayers';
@@ -60,22 +62,9 @@ interface ServiceOrder {
     diagnosedAt?: string;
     diagnosedByName?: string;
     technician?: string;
+    technicianId?: number | null;
     deliveryNotes?: string;
     statusHistory?: StatusHistory[];
-}
-
-interface ServiceOrderWork {
-    id: number;
-    description: string;
-    technician?: string;
-    estimatedTimeHours?: number;
-    actualTimeHours?: number;
-    laborCost: number;
-    taxRate: number;
-    payer: string;
-    addsToCustomerTotal: boolean;
-    serviceType: string;
-    status: string;
 }
 
 interface ServiceOrderPart {
@@ -104,6 +93,7 @@ interface Invoice {
 interface ServiceOrderWorkspaceData {
     order: ServiceOrder;
     works: ServiceOrderWork[];
+    availableTechnicians?: Array<{ id: number; name: string }>;
     parts: ServiceOrderPart[];
     payerRules?: ServiceOrderPayerRule[];
     invoice?: Invoice | null;
@@ -201,6 +191,7 @@ const ServiceOrders = () => {
     const [serviceOptionsOpen, setServiceOptionsOpen] = useState(false);
     const [serviceCatalogError, setServiceCatalogError] = useState('');
     const [workEstimatedHours, setWorkEstimatedHours] = useState('');
+    const [workTechnicianId, setWorkTechnicianId] = useState('');
     const [workReviewMileage, setWorkReviewMileage] = useState('');
     const [workCost, setWorkCost] = useState('');
     const [workTaxRate, setWorkTaxRate] = useState('0');
@@ -234,6 +225,7 @@ const ServiceOrders = () => {
         setServiceSearch('');
         setServiceOptionsOpen(false);
         setWorkEstimatedHours('');
+        setWorkTechnicianId('');
         setWorkCost('');
         setWorkTaxRate('0');
         setWorkReviewMileage('');
@@ -394,8 +386,7 @@ const ServiceOrders = () => {
             await Swal.fire('Selecciona un servicio', 'El trabajo debe corresponder a un servicio activo del catálogo.', 'warning');
             return;
         }
-        const assignedTechnician = workspace.order.technician?.trim();
-        if (!assignedTechnician) {
+        if (!workTechnicianId && !workspace.order.technician?.trim()) {
             await Swal.fire('Orden sin técnico', 'Esta orden debe tener un técnico asignado desde el ingreso del vehículo.', 'warning');
             return;
         }
@@ -404,7 +395,7 @@ const ServiceOrders = () => {
             await api.post(`/ServiceOrders/${workspace.order.id}/works`, {
                 productId: null,
                 description: serviceSearch,
-                technician: assignedTechnician,
+                technicianId: workTechnicianId ? Number(workTechnicianId) : null,
                 estimatedTimeHours: workEstimatedHours ? Number(workEstimatedHours) : null,
                 actualTimeHours: null,
                 laborCost: workCost ? Number(workCost) : 0,
@@ -424,19 +415,54 @@ const ServiceOrders = () => {
         }
     };
 
-    const advanceWork = async (work: ServiceOrderWork) => {
+    const advanceWork = async (work: ServiceOrderWork, nextStatus: WorkStatusAction) => {
         if (!workspace?.canEdit || savingWorkStatus) return;
-        const nextStatus = work.status === 'PENDIENTE' ? 'EN_PROCESO'
-            : work.status === 'EN_PROCESO' ? 'REALIZADO' : 'PENDIENTE';
         try {
             setSavingWorkStatus(true);
-            let actualTimeHours = work.actualTimeHours || null;
-            if (nextStatus === 'REALIZADO') {
+            let actualTimeHours: number | null = null;
+            let pauseReason: string | null = null;
+            let technicianId: number | null = null;
+            if (nextStatus === 'EN_PROCESO' && work.measuredSeconds == null) {
+                const eligible = workspace.availableTechnicians ?? [];
+                if (!eligible.some(technician => technician.id === work.technicianId)) {
+                    if (eligible.length === 0) {
+                        await Swal.fire('Sin técnicos disponibles', 'Asigna un técnico activo a este punto antes de iniciar.', 'warning');
+                        return;
+                    }
+                    const result = await Swal.fire({
+                        title: 'Técnico que ejecutará el trabajo',
+                        input: 'select',
+                        inputOptions: Object.fromEntries(eligible.map(technician => [technician.id, technician.name])),
+                        inputPlaceholder: 'Selecciona un técnico',
+                        showCancelButton: true,
+                        confirmButtonText: 'Iniciar',
+                        cancelButtonText: 'Cancelar',
+                        inputValidator: value => value ? undefined : 'Selecciona un técnico de este punto.',
+                    });
+                    if (!result.isConfirmed) return;
+                    technicianId = Number(result.value);
+                }
+            }
+            if (nextStatus === 'EN_PAUSA') {
+                const result = await Swal.fire({
+                    title: 'Pausar trabajo',
+                    input: 'textarea',
+                    inputLabel: 'Motivo de la pausa',
+                    inputAttributes: { maxlength: '300' },
+                    showCancelButton: true,
+                    confirmButtonText: 'Pausar',
+                    cancelButtonText: 'Cancelar',
+                    inputValidator: value => value.trim() ? undefined : 'Indica el motivo de la pausa.',
+                });
+                if (!result.isConfirmed) return;
+                pauseReason = String(result.value).trim();
+            }
+            if (nextStatus === 'REALIZADO' && work.measuredSeconds == null) {
                 const result = await Swal.fire({
                     title: 'Finalizar trabajo',
                     input: 'number',
                     inputLabel: 'Tiempo real en horas',
-                    inputValue: work.actualTimeHours || work.estimatedTimeHours || '',
+                    inputValue: work.actualTimeHours || '',
                     inputAttributes: { min: '0.01', step: '0.01' },
                     showCancelButton: true,
                     confirmButtonText: 'Marcar realizado',
@@ -452,11 +478,16 @@ const ServiceOrders = () => {
             }
             await api.put(`/ServiceOrders/${workspace.order.id}/works/${work.id}/status`, {
                 status: nextStatus,
-                actualTimeHours
+                expectedStatus: work.status,
+                expectedLastSessionId: work.sessions?.reduce((latest, session) => Math.max(latest, session.id), 0) ?? 0,
+                actualTimeHours,
+                pauseReason,
+                technicianId,
             });
             await refreshWorkspace(workspace.order.id, 'works');
         } catch (error) {
             await Swal.fire('No se pudo actualizar', errorMessage(error, 'Intenta nuevamente.'), 'error');
+            await refreshWorkspace(workspace.order.id, 'works');
         } finally {
             setSavingWorkStatus(false);
         }
@@ -876,6 +907,15 @@ const ServiceOrders = () => {
                                                             </div>
                                                         )}
                                                     </div>
+                                                    <label className="space-y-1 lg:col-span-3">
+                                                        <span className="text-xs font-bold uppercase text-slate-600">Técnico del trabajo</span>
+                                                        <select value={workTechnicianId} onChange={event => setWorkTechnicianId(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm">
+                                                            <option value="">{workspace.order.technician ? `${workspace.order.technician} (ingreso)` : 'Seleccione un técnico'}</option>
+                                                            {workspace.availableTechnicians?.filter(technician => technician.id !== workspace.order.technicianId).map(technician => (
+                                                                <option key={technician.id} value={technician.id}>{technician.name}</option>
+                                                            ))}
+                                                        </select>
+                                                    </label>
                                                     <label className="space-y-1 lg:col-span-2"><span className="text-xs font-bold uppercase text-slate-600">Tiempo estimado</span><input type="number" min="0" step="0.01" value={workEstimatedHours} onChange={event => setWorkEstimatedHours(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>
                                                     <label className="space-y-1 lg:col-span-2"><span className="text-xs font-bold uppercase text-slate-600">Precio fijo</span><input type="number" min="0" value={workCost} readOnly className="h-11 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-semibold" /></label>
                                                     <label className="space-y-1 lg:col-span-1"><span className="text-xs font-bold uppercase text-slate-600">IVA %</span><input type="number" value={workTaxRate} readOnly className="h-11 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-semibold" /></label>
@@ -898,9 +938,7 @@ const ServiceOrders = () => {
                                                     <div className="flex items-end justify-end lg:col-span-5"><button disabled={savingWork} className="inline-flex h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"><Plus size={17} /> Agregar trabajo</button></div>
                                                 </fieldset>
                                             </form>
-                                            <div className="overflow-x-auto">
-                                                <table className="min-w-full text-sm"><thead className="border-b border-slate-200 text-left text-xs font-bold uppercase text-slate-500"><tr><th className="px-3 py-3">Servicio</th><th className="px-3 py-3">Técnico</th><th className="px-3 py-3">Pagador</th><th className="px-3 py-3 text-right">Precio</th><th className="px-3 py-3 text-right">IVA</th><th className="px-3 py-3 text-right">Total</th><th className="px-3 py-3 text-right">Estado</th></tr></thead><tbody className="divide-y divide-slate-100">{workspace.works.map(work => <tr key={work.id}><td className="px-3 py-3 font-semibold text-slate-900">{work.description}</td><td className="px-3 py-3 text-slate-600">{work.technician || 'Sin asignar'}</td><td className="px-3 py-3 text-slate-600">{work.payer}</td><td className="px-3 py-3 text-right font-semibold">{money(work.laborCost)}</td><td className="px-3 py-3 text-right text-slate-600">{work.taxRate}%</td><td className="px-3 py-3 text-right font-bold">{money(work.laborCost * (1 + work.taxRate / 100))}</td><td className="px-3 py-3 text-right"><span className="mr-2 text-xs text-slate-600">{work.status.replace('_', ' ')}</span><button type="button" disabled={!workspace.canEdit || savingWorkStatus || work.status === 'CANCELADO'} onClick={() => advanceWork(work)} className={`rounded-md px-2.5 py-1 text-xs font-bold ${work.status === 'REALIZADO' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{work.status === 'PENDIENTE' ? 'Iniciar' : work.status === 'EN_PROCESO' ? 'Finalizar' : work.status === 'REALIZADO' ? 'Reabrir' : work.status}</button></td></tr>)}{workspace.works.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-500">No hay trabajos registrados.</td></tr>}</tbody></table>
-                                            </div>
+                                            <ServiceOrderWorkTable works={workspace.works} disabled={!workspace.canEdit || savingWorkStatus} money={money} onChange={advanceWork} />
                                         </div>
                                     )}
 

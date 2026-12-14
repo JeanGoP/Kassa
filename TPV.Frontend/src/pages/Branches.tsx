@@ -1,14 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { isAxiosError } from 'axios';
 import api from '../api/axios';
 import { Edit, MapPin, Plus, Search, Trash, UserCheck, X } from 'lucide-react';
 import { cities, departments } from '../utils/colombiaLocations';
+import { useAuth } from '../context/AuthContext';
 
 interface Branch {
     id: number;
+    tenantId: number;
+    tenantName?: string | null;
     name: string;
     address: string;
     phone: string;
     email: string;
+    costCenter?: string | null;
+    workshopType?: 'PROPIO' | 'TERCERIZADO' | null;
+    isActive: boolean;
     managerName?: string;
     workshopManagerId?: number | null;
     workshopManagerName?: string;
@@ -16,6 +23,7 @@ interface Branch {
     city?: string;
     mainBrandId?: number | null;
     mainBrandName?: string;
+    locations: InventoryLocation[];
 }
 
 interface WorkshopManager {
@@ -23,12 +31,24 @@ interface WorkshopManager {
     name: string;
 }
 interface Brand { id: number; name: string; }
+interface Company { id: number; name: string; }
+interface InventoryLocation {
+    id: number;
+    code: string;
+    name: string;
+    isActive: boolean;
+    isDefault: boolean;
+}
 
 const emptyForm = {
+    tenantId: '',
     name: '',
     address: '',
     phone: '',
     email: '',
+    costCenter: '',
+    workshopType: '',
+    isActive: true,
     workshopManagerId: '',
     mainBrandId: '',
     department: '',
@@ -36,9 +56,11 @@ const emptyForm = {
 };
 
 const Branches = () => {
+    const { user } = useAuth();
     const [branches, setBranches] = useState<Branch[]>([]);
     const [workshopManagers, setWorkshopManagers] = useState<WorkshopManager[]>([]);
     const [brands, setBrands] = useState<Brand[]>([]);
+    const [companies, setCompanies] = useState<Company[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -51,14 +73,20 @@ const Branches = () => {
 
     const fetchInitialData = async () => {
         try {
-            const [branchesResponse, managersResponse, brandsResponse] = await Promise.all([
-                api.get('/branches'),
+            const tenantId = user?.tenantId;
+            const companyRequest = tenantId == null
+                ? api.get<Company[]>('/tenants').then(response => response.data)
+                : api.get<Company>(`/tenants/${tenantId}`).then(response => [response.data]);
+            const [branchesResponse, managersResponse, brandsResponse, companyOptions] = await Promise.all([
+                api.get<Branch[]>('/branches/management'),
                 api.get('/workshopmanagers'),
-                api.get('/vehiclecatalogs/brands')
+                api.get('/vehiclecatalogs/brands'),
+                companyRequest.catch(() => [])
             ]);
             setBranches(branchesResponse.data);
             setWorkshopManagers(managersResponse.data);
             setBrands(brandsResponse.data);
+            setCompanies(companyOptions);
         } catch (error) {
             console.error(error);
             alert('Error al cargar sucursales.');
@@ -68,7 +96,7 @@ const Branches = () => {
     };
 
     const fetchBranches = async () => {
-        const response = await api.get('/branches');
+        const response = await api.get<Branch[]>('/branches/management');
         setBranches(response.data);
     };
 
@@ -76,11 +104,15 @@ const Branches = () => {
         e.preventDefault();
         const selectedManager = workshopManagers.find(m => m.id.toString() === formData.workshopManagerId);
         const payload = {
+            tenantId: formData.tenantId ? Number(formData.tenantId) : null,
             name: formData.name,
             address: formData.address,
             phone: formData.phone,
             email: formData.email,
-            managerName: selectedManager?.name || '',
+            costCenter: formData.costCenter,
+            workshopType: formData.workshopType,
+            isActive: formData.isActive,
+            managerName: selectedManager?.name || (currentBranch?.workshopManagerId == null ? currentBranch?.managerName : '') || '',
             workshopManagerId: formData.workshopManagerId ? Number(formData.workshopManagerId) : null,
             mainBrandId: formData.mainBrandId ? Number(formData.mainBrandId) : null,
             department: formData.department,
@@ -96,8 +128,8 @@ const Branches = () => {
             await fetchBranches();
             handleCloseModal();
         } catch (error) {
-            console.error(error);
-            alert('Error al guardar la sucursal.');
+            const message = isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+            alert(message || 'Error al guardar la sucursal.');
         }
     };
 
@@ -106,9 +138,13 @@ const Branches = () => {
             setCurrentBranch(branch);
             setFormData({
                 name: branch.name,
+                tenantId: branch.tenantId > 0 ? branch.tenantId.toString() : '',
                 address: branch.address || '',
                 phone: branch.phone || '',
                 email: branch.email || '',
+                costCenter: branch.costCenter || '',
+                workshopType: branch.workshopType || '',
+                isActive: branch.isActive,
                 workshopManagerId: branch.workshopManagerId ? branch.workshopManagerId.toString() : '',
                 mainBrandId: branch.mainBrandId ? branch.mainBrandId.toString() : '',
                 department: branch.department || '',
@@ -116,7 +152,7 @@ const Branches = () => {
             });
         } else {
             setCurrentBranch(null);
-            setFormData(emptyForm);
+            setFormData({ ...emptyForm, tenantId: user?.tenantId?.toString() ?? '' });
         }
         setIsModalOpen(true);
     };
@@ -146,10 +182,16 @@ const Branches = () => {
             (branch.address || '').toLowerCase().includes(search) ||
             (branch.phone || '').includes(searchTerm) ||
             (branch.email || '').toLowerCase().includes(search) ||
+            (branch.tenantName || '').toLowerCase().includes(search) ||
+            (branch.costCenter || '').toLowerCase().includes(search) ||
             managerName.toLowerCase().includes(search) ||
             (branch.city || '').toLowerCase().includes(search) ||
             (branch.department || '').toLowerCase().includes(search);
     });
+
+    const selectedCompanyName = currentBranch?.tenantName || companies.find(company => company.id.toString() === formData.tenantId)?.name;
+    const selectedDepartment = departments.find(department => department.name === formData.department || department.id === formData.department);
+    const municipalityOptions = cities.filter(city => city.departmentId === selectedDepartment?.id);
 
     if (loading) return <div>Cargando...</div>;
 
@@ -171,7 +213,7 @@ const Branches = () => {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
                 <input
                     type="text"
-                    placeholder="Buscar sucursal por nombre, direccion, ciudad o jefe..."
+                    placeholder="Buscar por nombre, empresa, centro de costo o ciudad..."
                     className="w-full rounded-xl border border-slate-200 py-2 pl-10 pr-4 transition-all focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -187,6 +229,9 @@ const Branches = () => {
                             <div className="mb-4 flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                     <h3 className="truncate text-lg font-bold text-slate-800">{branch.name}</h3>
+                                    <span className={`mt-1 inline-block rounded px-2 py-0.5 text-xs font-medium ${branch.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                                        {branch.isActive ? 'Activa' : 'Inactiva'}
+                                    </span>
                                     <div className="mt-1 flex items-start text-sm text-slate-500">
                                         <MapPin size={14} className="mr-1 mt-0.5 shrink-0" />
                                         <span>
@@ -218,6 +263,14 @@ const Branches = () => {
                                 </div>
                             </div>
                             <div className="space-y-2 text-sm text-slate-600">
+                                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
+                                    <dt className="font-medium">Empresa</dt>
+                                    <dd className="break-words">{branch.tenantName || (branch.tenantId > 0 ? `Empresa ${branch.tenantId}` : 'Sin empresa registrada')}</dd>
+                                    <dt className="font-medium">Centro de costo</dt>
+                                    <dd className="break-words">{branch.costCenter || 'Sin especificar'}</dd>
+                                    <dt className="font-medium">Tipo de taller</dt>
+                                    <dd>{branch.workshopType === 'PROPIO' ? 'Propio' : branch.workshopType === 'TERCERIZADO' ? 'Tercerizado' : 'Sin especificar'}</dd>
+                                </dl>
                                 <div className="flex items-center">
                                     <span className="w-24 font-medium">MARCA:</span>
                                     <span className="min-w-0 truncate">{branch.mainBrandName || 'SIN ASIGNAR'}</span>
@@ -239,6 +292,22 @@ const Branches = () => {
                                     <span className="min-w-0 truncate">{managerName || 'Sin jefe de taller asignado'}</span>
                                 </div>
                             </div>
+                            <details className="mt-4 border-t border-slate-200 pt-3 text-sm text-slate-600">
+                                <summary className="cursor-pointer font-medium text-slate-700">
+                                    Ubicaciones de bodega ({branch.locations.length})
+                                </summary>
+                                {branch.locations.length > 0 ? (
+                                    <ul className="mt-2 space-y-2">
+                                        {branch.locations.map(location => (
+                                            <li key={location.id} className="break-words">
+                                                <span className="font-medium">{location.code}</span> {location.name}
+                                                {location.isDefault && <span className="ml-2 text-xs text-slate-500">Predeterminada</span>}
+                                                {!location.isActive && <span className="ml-2 text-xs text-slate-500">Inactiva</span>}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : <p className="mt-2">Sin ubicaciones de bodega registradas.</p>}
+                            </details>
                         </div>
                     );
                 })}
@@ -257,6 +326,28 @@ const Branches = () => {
                         </div>
                         <form onSubmit={handleSubmit} className="space-y-4 p-6">
                             <div>
+                                <label htmlFor="branch-company" className="mb-1 block text-sm font-medium text-slate-700">Empresa</label>
+                                {currentBranch || user?.tenantId != null ? (
+                                    <input
+                                        id="branch-company"
+                                        className="w-full rounded-lg border-slate-300 bg-slate-50 text-slate-600"
+                                        value={selectedCompanyName || (formData.tenantId ? `Empresa ${formData.tenantId}` : 'Sin empresa registrada')}
+                                        readOnly
+                                    />
+                                ) : (
+                                    <select
+                                        id="branch-company"
+                                        required
+                                        className="w-full rounded-lg border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                                        value={formData.tenantId}
+                                        onChange={(e) => setFormData({ ...formData, tenantId: e.target.value, workshopManagerId: '', mainBrandId: '' })}
+                                    >
+                                        <option value="">Seleccionar empresa...</option>
+                                        {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+                                    </select>
+                                )}
+                            </div>
+                            <div>
                                 <label className="mb-1 block text-sm font-medium text-slate-700">Nombre</label>
                                 <input
                                     type="text"
@@ -267,6 +358,36 @@ const Branches = () => {
                                 />
                             </div>
 
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label htmlFor="branch-cost-center" className="mb-1 block text-sm font-medium text-slate-700">Centro de costo</label>
+                                    <input
+                                        id="branch-cost-center"
+                                        type="text"
+                                        maxLength={80}
+                                        className="w-full rounded-lg border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                                        value={formData.costCenter}
+                                        onChange={(e) => setFormData({ ...formData, costCenter: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="branch-workshop-type" className="mb-1 block text-sm font-medium text-slate-700">Tipo de taller</label>
+                                    <select id="branch-workshop-type" className="w-full rounded-lg border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" value={formData.workshopType} onChange={(e) => setFormData({ ...formData, workshopType: e.target.value })}>
+                                        <option value="">Sin especificar</option>
+                                        <option value="PROPIO">Propio</option>
+                                        <option value="TERCERIZADO">Tercerizado</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label htmlFor="branch-status" className="mb-1 block text-sm font-medium text-slate-700">Estado</label>
+                                <select id="branch-status" className="w-full rounded-lg border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" value={formData.isActive ? 'active' : 'inactive'} onChange={(e) => setFormData({ ...formData, isActive: e.target.value === 'active' })}>
+                                    <option value="active">Activa</option>
+                                    <option value="inactive">Inactiva</option>
+                                </select>
+                            </div>
+
                             <div>
                                 <label className="mb-1 block text-sm font-medium text-slate-700">Jefe de Taller</label>
                                 <select
@@ -275,6 +396,9 @@ const Branches = () => {
                                     onChange={(e) => setFormData({ ...formData, workshopManagerId: e.target.value })}
                                 >
                                     <option value="">Sin asignar</option>
+                                    {currentBranch?.workshopManagerId && !workshopManagers.some(manager => manager.id === currentBranch.workshopManagerId) && (
+                                        <option value={currentBranch.workshopManagerId}>{currentBranch.workshopManagerName || currentBranch.managerName || 'Jefe registrado'}</option>
+                                    )}
                                     {workshopManagers.map((manager) => (
                                         <option key={manager.id} value={manager.id}>
                                             {manager.name}
@@ -286,7 +410,11 @@ const Branches = () => {
                             <div>
                                 <label className="mb-1 block text-sm font-medium text-slate-700">MARCA PRINCIPAL</label>
                                 <select className="w-full rounded-lg border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" value={formData.mainBrandId} onChange={(e) => setFormData({ ...formData, mainBrandId: e.target.value })}>
-                                    <option value="">SIN ASIGNAR</option>{brands.map(brand => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                                    <option value="">SIN ASIGNAR</option>
+                                    {currentBranch?.mainBrandId && !brands.some(brand => brand.id === currentBranch.mainBrandId) && (
+                                        <option value={currentBranch.mainBrandId}>{currentBranch.mainBrandName || 'Marca registrada'}</option>
+                                    )}
+                                    {brands.map(brand => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
                                 </select>
                             </div>
 
@@ -299,6 +427,9 @@ const Branches = () => {
                                         onChange={(e) => setFormData({ ...formData, department: e.target.value, city: '' })}
                                     >
                                         <option value="">Seleccionar...</option>
+                                        {formData.department && !departments.some(dept => dept.name === formData.department) && (
+                                            <option value={formData.department}>{selectedDepartment?.name || formData.department}</option>
+                                        )}
                                         {departments.map((dept) => (
                                             <option key={dept.id} value={dept.name}>
                                                 {dept.name}
@@ -315,13 +446,14 @@ const Branches = () => {
                                         disabled={!formData.department}
                                     >
                                         <option value="">Seleccionar...</option>
-                                        {cities
-                                            .filter(c => c.departmentId === departments.find(d => d.name === formData.department)?.id)
-                                            .map((city) => (
-                                                <option key={city.id} value={city.name}>
-                                                    {city.name}
-                                                </option>
-                                            ))}
+                                        {formData.city && !municipalityOptions.some(city => city.name === formData.city) && (
+                                            <option value={formData.city}>{municipalityOptions.find(city => city.id === formData.city)?.name || formData.city}</option>
+                                        )}
+                                        {municipalityOptions.map((city) => (
+                                            <option key={city.id} value={city.name}>
+                                                {city.name}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
                             </div>

@@ -255,6 +255,8 @@ namespace TPV.Web.Controllers.Api.Integrations
                     Phone = b.Phone,
                     Email = b.Email,
                     WorkshopManager = b.WorkshopManager != null ? b.WorkshopManager.Name : b.ManagerName,
+                    CostCenter = b.CostCenter,
+                    WorkshopType = b.WorkshopType,
                     MainBrandId = b.MainBrandId,
                     MainBrand = b.MainBrand != null ? b.MainBrand.Name : null,
                     Status = ToStatus(b.IsActive),
@@ -310,6 +312,10 @@ namespace TPV.Web.Controllers.Api.Integrations
                 Brand = m.Brand.Name,
                 Code = m.Code,
                 Name = m.Name,
+                ModelYear = m.ModelYear,
+                DisplacementCc = m.DisplacementCc,
+                FuelSystem = m.FuelSystem,
+                Alias = m.Alias,
                 Status = ToStatus(m.IsActive),
                 CreatedAt = m.CreatedAt,
                 ModifiedAt = m.UpdatedAt ?? m.CreatedAt
@@ -994,6 +1000,7 @@ namespace TPV.Web.Controllers.Api.Integrations
                     CustomerPhone = o.Customer?.Phone,
                     CustomerEmail = o.Customer?.Email,
                     Technician = o.Technician,
+                    TechnicianId = o.TechnicianId,
                     WorkshopManager = o.WorkshopManager,
                     Status = o.Status,
                     CancelledAt = o.CancelledAt,
@@ -1034,6 +1041,7 @@ namespace TPV.Web.Controllers.Api.Integrations
                             ProductId = w.ProductId,
                             Description = w.Description,
                             Technician = w.Technician,
+                            TechnicianId = w.TechnicianId,
                             EstimatedTimeHours = w.EstimatedTimeHours,
                             ActualTimeHours = w.ActualTimeHours,
                             LaborCost = w.LaborCost,
@@ -1844,6 +1852,8 @@ namespace TPV.Web.Controllers.Api.Integrations
         public string? Phone { get; set; }
         public string? Email { get; set; }
         public string? WorkshopManager { get; set; }
+        public string? CostCenter { get; set; }
+        public string? WorkshopType { get; set; }
         public int? MainBrandId { get; set; }
         public string? MainBrand { get; set; }
         public string Status { get; set; } = string.Empty;
@@ -1883,6 +1893,10 @@ namespace TPV.Web.Controllers.Api.Integrations
     {
         public int BrandId { get; set; }
         public string Brand { get; set; } = string.Empty;
+        public int? ModelYear { get; set; }
+        public decimal? DisplacementCc { get; set; }
+        public string? FuelSystem { get; set; }
+        public string? Alias { get; set; }
     }
 
     public class MchThirdPartyDto
@@ -2278,6 +2292,7 @@ namespace TPV.Web.Controllers.Api.Integrations
         public string? CustomerPhone { get; set; }
         public string? CustomerEmail { get; set; }
         public string Technician { get; set; } = string.Empty;
+        public int? TechnicianId { get; set; }
         public string? WorkshopManager { get; set; }
         public string Status { get; set; } = string.Empty;
         public DateTime? CancelledAt { get; set; }
@@ -2318,6 +2333,7 @@ namespace TPV.Web.Controllers.Api.Integrations
         public int? ProductId { get; set; }
         public string Description { get; set; } = string.Empty;
         public string Technician { get; set; } = string.Empty;
+        public int? TechnicianId { get; set; }
         public decimal? EstimatedTimeHours { get; set; }
         public decimal? ActualTimeHours { get; set; }
         public decimal LaborCost { get; set; }

@@ -36,7 +36,8 @@ namespace TPV.Web.Controllers.Api
         public async Task<IActionResult> DeactivateBrand(int id) => await _service.DeactivateBrandAsync(id) ? NoContent() : NotFound();
 
         [HttpGet("models")]
-        public async Task<IActionResult> GetModels([FromQuery] int? brandId, [FromQuery] bool includeInactive = false) => Ok(await _service.GetModelsAsync(brandId, includeInactive));
+        public async Task<IActionResult> GetModels([FromQuery] int? brandId, [FromQuery] bool includeInactive = false, [FromQuery] string? search = null) =>
+            Ok(await _service.GetModelsAsync(brandId, includeInactive, search));
 
         [HttpPost("models")]
         public async Task<IActionResult> CreateModel(SaveVehicleModelDto dto)

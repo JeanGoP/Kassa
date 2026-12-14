@@ -47,6 +47,7 @@ namespace TPV.Domain.Entities
         public string? DiagnosedByUserId { get; set; }
         public string? DiagnosedByName { get; set; }
         public string Technician { get; set; }
+        public int? TechnicianId { get; set; }
         public string? WorkshopManager { get; set; }
         public string Status { get; set; }
         public DateTime? CancelledAt { get; set; }
