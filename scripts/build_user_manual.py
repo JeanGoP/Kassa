@@ -383,6 +383,15 @@ def build_docx() -> None:
         "Abra JEFES DE TALLER y registre responsables; luego asígnelos a las sucursales.",
     ])
     add_figure(doc, "22_tecnicos.png", "Figura 13. Catálogo de técnicos.")
+    add_figure(doc, "22a_turnos_ausencias.png", "Jornada programada, ausencias y horas disponibles por técnico.")
+    add_procedure(doc, "Programar turnos y consultar disponibilidad", [
+        "Abra CATÁLOGOS > TÉCNICOS > TURNOS Y AUSENCIAS. Elija PUNTO DE SERVICIO, DESDE y HASTA y pulse CONSULTAR. Puede filtrar por técnico.",
+        "Pulse NUEVO TURNO y seleccione el técnico y el inicio y fin en hora de Colombia. Registre bloques separados si la jornada tiene un descanso. Para un turno nocturno, use la fecha del día siguiente para el fin.",
+        "Para repetir el turno, active REPETIR POR DÍAS DE LA SEMANA, marque los días de inicio y elija la fecha en REPETIR HASTA. Guarde los turnos.",
+        "Pulse NUEVA AUSENCIA y registre su categoría y fechas. La categoría es suficiente para el cálculo.",
+        "Consulte las horas programadas, descontadas y disponibles. Use EDITAR para corregir un registro o ANULAR para retirarlo del cálculo.",
+    ], "Solo se descuentan ausencias que coinciden con un turno del mismo punto. Un técnico sin turno programado aparece sin jornada.")
+    add_figure(doc, "22b_programar_turno.png", "Configuración de un turno nocturno que se repite entre semana.", width=4.15)
 
     add_section_break(doc, "4. Caja, ventas y cotizaciones", "La secuencia diaria recomendada es abrir caja, vender o cotizar, gestionar ajustes autorizados y cerrar caja.")
     add_figure(doc, "28_caja.png", "Figura 14. Apertura y cierre de caja.")
@@ -760,6 +769,17 @@ En MARCAS Y MODELOS, edite la ficha de cada modelo para registrar el año, cilin
 ![Servicios de moto](assets/21_servicios_moto.png)
 
 ![Técnicos](assets/22_tecnicos.png)
+
+### TURNOS Y AUSENCIAS
+
+1. Abra CATÁLOGOS > TÉCNICOS > TURNOS Y AUSENCIAS, seleccione punto y período y pulse CONSULTAR.
+2. Pulse NUEVO TURNO y guarde el inicio y fin en hora de Colombia. Para los descansos, registre bloques separados. Para repetir una jornada, indique la fecha final y los días de la semana.
+3. Pulse NUEVA AUSENCIA, indique categoría e intervalo y guarde. Kassa descuenta el tiempo que se cruza con los turnos del mismo punto. Si dos ausencias coinciden, el tiempo común se descuenta una sola vez.
+4. Revise las horas disponibles por técnico. Puede corregir o anular cada registro desde su fila.
+
+![Turnos, ausencias y horas disponibles](assets/22a_turnos_ausencias.png)
+
+![Programación de turno nocturno recurrente](assets/22b_programar_turno.png)
 
 ## 4. CAJA, VENTAS Y COTIZACIONES
 

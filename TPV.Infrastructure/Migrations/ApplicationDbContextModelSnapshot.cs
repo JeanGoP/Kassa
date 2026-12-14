@@ -2840,6 +2840,110 @@ namespace TPV.Infrastructure.Migrations
                     b.ToTable("Technicians");
                 });
 
+            modelBuilder.Entity("TPV.Domain.Entities.TechnicianAbsence", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("TechnicianId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("TechnicianId");
+
+                    b.HasIndex("TenantId", "BranchId", "StartsAt")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("TechnicianAbsences", t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnicianAbsences_Category", "[Category] IN ('VACACIONES', 'INCAPACIDAD', 'CAPACITACION', 'OTRA')");
+
+                            t.HasCheckConstraint("CK_TechnicianAbsences_PositiveInterval", "[EndsAt] > [StartsAt]");
+                        });
+                });
+
+            modelBuilder.Entity("TPV.Domain.Entities.TechnicianShift", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("TechnicianId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("TechnicianId");
+
+                    b.HasIndex("TenantId", "BranchId", "StartsAt")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("TenantId", "TechnicianId", "StartsAt")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("TechnicianShifts", t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnicianShifts_PositiveInterval", "[EndsAt] > [StartsAt]");
+                        });
+                });
+
             modelBuilder.Entity("TPV.Domain.Entities.Tenant", b =>
                 {
                     b.Property<int>("Id")
@@ -4384,6 +4488,36 @@ namespace TPV.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Branch");
+                });
+
+            modelBuilder.Entity("TPV.Domain.Entities.TechnicianAbsence", b =>
+                {
+                    b.HasOne("TPV.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TPV.Domain.Entities.Technician", null)
+                        .WithMany()
+                        .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TPV.Domain.Entities.TechnicianShift", b =>
+                {
+                    b.HasOne("TPV.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TPV.Domain.Entities.Technician", null)
+                        .WithMany()
+                        .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TPV.Domain.Entities.Vehicle", b =>

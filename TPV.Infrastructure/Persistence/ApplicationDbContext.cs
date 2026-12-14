@@ -46,6 +46,8 @@ namespace TPV.Infrastructure.Persistence
         public DbSet<ServiceOrderPart> ServiceOrderParts { get; set; }
         public DbSet<ServiceOrderStatusHistory> ServiceOrderStatusHistories { get; set; }
         public DbSet<Technician> Technicians { get; set; }
+        public DbSet<TechnicianShift> TechnicianShifts { get; set; }
+        public DbSet<TechnicianAbsence> TechnicianAbsences { get; set; }
         public DbSet<WorkshopManager> WorkshopManagers { get; set; }
         public DbSet<Warranty> Warranties { get; set; }
         public DbSet<WarrantyReplacementPart> WarrantyReplacementParts { get; set; }
@@ -434,6 +436,29 @@ namespace TPV.Infrastructure.Persistence
                 .WithMany()
                 .HasForeignKey(t => t.BranchId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<TechnicianShift>(shift =>
+            {
+                shift.HasOne<Technician>().WithMany().HasForeignKey(s => s.TechnicianId).OnDelete(DeleteBehavior.Restrict);
+                shift.HasOne<Branch>().WithMany().HasForeignKey(s => s.BranchId).OnDelete(DeleteBehavior.Restrict);
+                shift.HasIndex(s => new { s.TenantId, s.BranchId, s.StartsAt }).HasFilter("[IsActive] = 1");
+                shift.HasIndex(s => new { s.TenantId, s.TechnicianId, s.StartsAt }).HasFilter("[IsActive] = 1");
+                shift.ToTable(table => table.HasCheckConstraint("CK_TechnicianShifts_PositiveInterval", "[EndsAt] > [StartsAt]"));
+            });
+
+            builder.Entity<TechnicianAbsence>(absence =>
+            {
+                absence.HasOne<Technician>().WithMany().HasForeignKey(a => a.TechnicianId).OnDelete(DeleteBehavior.Restrict);
+                absence.HasOne<Branch>().WithMany().HasForeignKey(a => a.BranchId).OnDelete(DeleteBehavior.Restrict);
+                absence.HasIndex(a => new { a.TenantId, a.BranchId, a.StartsAt }).HasFilter("[IsActive] = 1");
+                absence.Property(a => a.Category).HasMaxLength(20);
+                absence.ToTable(table =>
+                {
+                    table.HasCheckConstraint("CK_TechnicianAbsences_PositiveInterval", "[EndsAt] > [StartsAt]");
+                    table.HasCheckConstraint("CK_TechnicianAbsences_Category",
+                        "[Category] IN ('VACACIONES', 'INCAPACIDAD', 'CAPACITACION', 'OTRA')");
+                });
+            });
 
             builder.Entity<ApplicationUser>()
                 .Property(user => user.CreatedAt)

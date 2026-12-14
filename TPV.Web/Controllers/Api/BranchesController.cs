@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Security.Claims;
@@ -96,6 +98,10 @@ namespace TPV.Web.Controllers.Api
                 return NoContent();
             }
             catch (KeyNotFoundException) { return NotFound(); }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 547 })
+            {
+                return Conflict(new { message = "La sucursal tiene registros asociados. Puede inactivarla para conservar su historial." });
+            }
         }
 
         private bool CanManageBranches() => _currentTenantService.TenantId is > 0 ||

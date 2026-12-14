@@ -74,6 +74,17 @@ En MARCAS Y MODELOS, edite la ficha de cada modelo para registrar el año, cilin
 
 ![Técnicos](assets/22_tecnicos.png)
 
+### TURNOS Y AUSENCIAS
+
+1. Abra CATÁLOGOS > TÉCNICOS > TURNOS Y AUSENCIAS, seleccione punto y período y pulse CONSULTAR.
+2. Pulse NUEVO TURNO y guarde el inicio y fin en hora de Colombia. Para los descansos, registre bloques separados. Para repetir una jornada, indique la fecha final y los días de la semana.
+3. Pulse NUEVA AUSENCIA, indique categoría e intervalo y guarde. Kassa descuenta el tiempo que se cruza con los turnos del mismo punto. Si dos ausencias coinciden, el tiempo común se descuenta una sola vez.
+4. Revise las horas disponibles por técnico. Puede corregir o anular cada registro desde su fila.
+
+![Turnos, ausencias y horas disponibles](assets/22a_turnos_ausencias.png)
+
+![Programación de turno nocturno recurrente](assets/22b_programar_turno.png)
+
 ## 4. CAJA, VENTAS Y COTIZACIONES
 
 1. Abra CAJA, cuente el efectivo y registre SALDO INICIAL.

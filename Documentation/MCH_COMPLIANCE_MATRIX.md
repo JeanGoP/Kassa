@@ -64,7 +64,7 @@ Brechas principales:
 | Ordenes de alistamiento | Cumple | `GET /api/integrations/mch/preparation-orders`; modulo interno `PreparationOrders` | Implementa solicitud comercial, vehiculo por chasis, empresa/sucursal/marca, fechas, ejecutante, consumos y hallazgos. Al completar, los consumos con articulo descuentan inventario y generan movimiento documental. |
 | Garantias fabricante | Cumple | `GET /api/integrations/mch/warranties`; modulo interno `Warranties` | Reclamacion por vehiculo y orden origen, tipo, deteccion, causa, falla, pieza causante, reemplazos, mano de obra, estado de marca con historia, autorizacion, radicacion, resultado, valoracion, factura que agrupa garantias y pago. Los registros previos quedan marcados `IsLegacyRecord`. |
 | Marcas | Cumple | `GET /api/integrations/mch/brands`; modulo interno `VehicleCatalogs` | Catalogo cerrado por empresa, con codigo, nombre, estado y relaciones explicitas. |
-| Personal | Cumple | `GET /api/integrations/mch/personnel`; usuarios, tecnicos y jefes de taller | Identificador estable por origen, empresa, sucursal, nombre, cargo/especialidad, contacto, estado y fechas UTC. |
+| Personal | Cumple | `GET /api/integrations/mch/personnel`; usuarios, tecnicos y jefes de taller | Identificador estable por origen, empresa, sucursal, nombre, cargo/especialidad, contacto, estado y fechas UTC. La programación y las categorías de ausencia se gestionan en la API interna autorizada por punto. |
 | Modelos | Cumple | `GET /api/integrations/mch/models`; modulo interno `VehicleCatalogs` | Catálogo por marca y empresa. El recurso agrega año modelo, cilindraje, alimentación y alias cuando se registran en el maestro. |
 
 ## Checklist Para Cada Cambio

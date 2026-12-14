@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { isAxiosError } from 'axios';
 import api from '../api/axios';
 import { UserCog, Plus, Edit, Trash, X, Search } from 'lucide-react';
+import TechnicianAvailability from '../components/TechnicianAvailability';
 
 interface Technician {
     id: number;
@@ -18,6 +20,7 @@ interface Branch {
 }
 
 const Technicians = () => {
+    const [section, setSection] = useState<'directory' | 'availability'>('directory');
     const [technicians, setTechnicians] = useState<Technician[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -105,8 +108,9 @@ const Technicians = () => {
             try {
                 await api.delete(`/technicians/${id}`);
                 await fetchTechnicians();
-            } catch {
-                alert('Error al eliminar técnico.');
+            } catch (error) {
+                const message = isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+                alert(message || 'Error al eliminar técnico.');
             }
         }
     };
@@ -117,15 +121,36 @@ const Technicians = () => {
                 <h2 className="font-bold text-2xl flex items-center text-slate-800">
                     <UserCog className="mr-2" /> Técnicos
                 </h2>
-                <button
-                    onClick={() => handleOpenModal()}
-                    className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center shadow-lg shadow-blue-500/30 transition-all"
-                >
-                    <Plus size={20} className="mr-1" /> Nuevo Técnico
-                </button>
+                {section === 'directory' && (
+                    <button
+                        onClick={() => handleOpenModal()}
+                        className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center shadow-lg shadow-blue-500/30 transition-all"
+                    >
+                        <Plus size={20} className="mr-1" /> Nuevo Técnico
+                    </button>
+                )}
             </div>
 
-            <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-100 p-4">
+            <div className="flex flex-wrap gap-2 border-b border-slate-200" aria-label="Secciones de técnicos">
+                {([
+                    ['directory', 'Directorio'],
+                    ['availability', 'Turnos y ausencias'],
+                ] as const).map(([value, label]) => (
+                    <button
+                        key={value}
+                        type="button"
+                        aria-pressed={section === value}
+                        onClick={() => setSection(value)}
+                        className={`border-b-2 px-4 py-2 text-sm font-semibold ${section === value ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-600 hover:text-blue-700'}`}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+
+            {section === 'availability' && <TechnicianAvailability />}
+
+            <div hidden={section !== 'directory'} className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-100 p-4">
                 <div className="relative mb-4">
                     <Search className="absolute left-3 top-3 text-gray-400" size={20} />
                     <input
