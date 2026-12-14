@@ -218,6 +218,12 @@ Para TALLER OPERATIVO, seleccione período y fecha de corte y use los filtros de
 
 ![Reportes](assets/32_reportes.png)
 
+Para INDICADORES DE TÉCNICOS, seleccione hasta 93 días en hora de Colombia y filtre por punto, técnico o marca. Pulse GENERAR. Utilización divide las horas trabajadas entre las disponibles. Eficiencia divide las horas facturadas entre las trabajadas. Productividad divide las horas facturadas entre las disponibles.
+
+Las horas disponibles salen de turnos y ausencias. Las trabajadas salen de tramos cerrados del cronómetro, sin pausas. Las facturadas reflejan el tiempo estándar registrado para trabajos terminados de cliente o fábrica. Las horas manuales se muestran aparte. El filtro de marca mantiene toda la jornada del punto como base. Revise los avisos cuando una tasa aparezca como SIN BASE.
+
+![Indicadores de técnicos](assets/32a_indicadores_tecnicos.png)
+
 ## 12. CONTROLES DIARIOS
 
 - Inicio: confirmar empresa/sucursal, abrir caja, revisar citas, órdenes e inventario bajo.

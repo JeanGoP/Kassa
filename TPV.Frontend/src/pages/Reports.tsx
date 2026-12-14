@@ -4,6 +4,7 @@ import api from '../api/axios';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { FileText, Printer, ReceiptText, Search } from 'lucide-react';
 import WorkshopOperationalReport from './WorkshopOperationalReport';
+import TechnicianPerformanceReport from './TechnicianPerformanceReport';
 
 const formatDateInput = (date: Date) => {
     const year = date.getFullYear();
@@ -28,6 +29,7 @@ const Reports = () => {
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
     const isWorkshopReport = reportType === 'workshop-operational';
+    const isTechnicianReport = reportType === 'technician-performance';
 
     const fetchReport = async () => {
         setLoading(true);
@@ -235,8 +237,9 @@ const Reports = () => {
                         <option value="quotations">Cotizaciones emitidas</option>
                         <option value="quotation-search-history">Historial de busquedas</option>
                         <option value="workshop-operational">Taller operativo</option>
+                        <option value="technician-performance">Indicadores de técnicos</option>
                     </select>
-                    {!isWorkshopReport && <>
+                    {!isWorkshopReport && !isTechnicianReport && <>
                     <input
                         type="date"
                         value={startDate}
@@ -272,7 +275,7 @@ const Reports = () => {
                 </div>
             </div>
 
-            {isWorkshopReport ? <WorkshopOperationalReport /> :
+            {isWorkshopReport ? <WorkshopOperationalReport /> : isTechnicianReport ? <TechnicianPerformanceReport /> :
             <div className="bg-white rounded-lg shadow-md border border-gray-100 p-4">
                 <div className="space-y-6">
                     {renderChart()}

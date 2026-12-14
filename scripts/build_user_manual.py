@@ -634,6 +634,13 @@ def build_docx() -> None:
         "Pulse DESCARGAR EXCEL para guardar los resultados en las hojas Resumen y Órdenes.",
     ], "Las fechas se muestran en hora de Colombia. El informe señala inconsistencias de fechas y deja pendientes los tickets netos.")
 
+    add_procedure(doc, "Consultar los indicadores de técnicos", [
+        "Abra REPORTES y seleccione INDICADORES DE TÉCNICOS. Elija un período de hasta 93 días en hora de Colombia. Puede filtrar por punto, técnico y marca.",
+        "Pulse GENERAR y revise el resumen y el detalle por técnico y punto. Utilización divide horas trabajadas entre disponibles. Eficiencia divide horas facturadas entre trabajadas. Productividad divide horas facturadas entre disponibles.",
+        "Revise los avisos de cobertura. Las horas trabajadas salen de tramos cerrados del cronómetro y excluyen las pausas. Las horas facturadas representan el tiempo estándar registrado en trabajos terminados de cliente o fábrica.",
+    ], "La marca filtra los trabajos. La disponibilidad corresponde a toda la jornada del punto. Las horas manuales se muestran aparte y las tasas que carecen de base se indican como SIN BASE.")
+    add_figure(doc, "32a_indicadores_tecnicos.png", "Indicadores y horas por técnico y punto.", width=5.45)
+
     add_section_break(doc, "12. Controles diarios y solución de problemas", "Estas listas ayudan a mantener la calidad de los datos y resolver los incidentes más comunes sin alterar la trazabilidad.")
     add_title(doc, "Inicio de jornada", 2)
     for item in (
@@ -913,6 +920,12 @@ Seleccione el reporte, rango de fechas y filtros. Genere y revise los resultados
 Para TALLER OPERATIVO, seleccione período y fecha de corte y use los filtros de punto, marca, modelo, técnico y tipo de orden. Pulse GENERAR para revisar entradas, órdenes abiertas y vencidas, antigüedad, puntualidad y estadía. Use DESCARGAR EXCEL para guardar el mismo resultado en las hojas Resumen y Órdenes. El informe usa la hora de Colombia e identifica inconsistencias en las fechas. Los tickets netos siguen pendientes.
 
 ![Reportes](assets/32_reportes.png)
+
+Para INDICADORES DE TÉCNICOS, seleccione hasta 93 días en hora de Colombia y filtre por punto, técnico o marca. Pulse GENERAR. Utilización divide las horas trabajadas entre las disponibles. Eficiencia divide las horas facturadas entre las trabajadas. Productividad divide las horas facturadas entre las disponibles.
+
+Las horas disponibles salen de turnos y ausencias. Las trabajadas salen de tramos cerrados del cronómetro, sin pausas. Las facturadas reflejan el tiempo estándar registrado para trabajos terminados de cliente o fábrica. Las horas manuales se muestran aparte. El filtro de marca mantiene toda la jornada del punto como base. Revise los avisos cuando una tasa aparezca como SIN BASE.
+
+![Indicadores de técnicos](assets/32a_indicadores_tecnicos.png)
 
 ## 12. CONTROLES DIARIOS
 

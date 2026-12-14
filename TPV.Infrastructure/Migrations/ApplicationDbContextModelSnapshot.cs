@@ -2568,6 +2568,9 @@ namespace TPV.Infrastructure.Migrations
                     b.Property<bool>("AddsToCustomerTotal")
                         .HasColumnType("bit");
 
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 

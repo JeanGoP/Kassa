@@ -13,6 +13,7 @@ namespace TPV.Domain.Entities
         public int? TechnicianId { get; set; }
         public decimal? EstimatedTimeHours { get; set; }
         public decimal? ActualTimeHours { get; set; }
+        public DateTimeOffset? CompletedAt { get; set; }
         public decimal LaborCost { get; set; }
         public decimal TaxRate { get; set; }
         public string Payer { get; set; } = "CLIENTE";

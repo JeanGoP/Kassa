@@ -422,6 +422,7 @@ namespace TPV.Application.Services
                 TechnicianId = technician?.Id,
                 EstimatedTimeHours = dto.EstimatedTimeHours,
                 ActualTimeHours = dto.ActualTimeHours,
+                CompletedAt = status == "REALIZADO" ? _clock.GetUtcNow() : null,
                 LaborCost = dto.LaborCost,
                 TaxRate = dto.TaxRate,
                 Payer = billing.Payer,
@@ -472,6 +473,8 @@ namespace TPV.Application.Services
                     entity.TechnicianId = technician.Id;
                 }
                 entity.ActualTimeHours = dto.ActualTimeHours;
+                if (status != entity.Status)
+                    entity.CompletedAt = status == "REALIZADO" ? _clock.GetUtcNow() : null;
                 entity.Status = status;
             }
 
@@ -582,6 +585,7 @@ namespace TPV.Application.Services
                     break;
             }
             entity.Status = status;
+            entity.CompletedAt = status == "REALIZADO" ? now : null;
             await _workRepository.UpdateAsync(entity);
             await SaveWorkEventAsync(order, entity, userId);
             return MapWork(entity, sessions);
