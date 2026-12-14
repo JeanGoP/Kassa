@@ -9,6 +9,7 @@ using TPV.Application.Services;
 using TPV.Domain.Entities;
 using TPV.Infrastructure.Identity;
 using TPV.Infrastructure.Persistence;
+using TPV.Web.Reports;
 
 namespace TPV.Web.Controllers.Api;
 
@@ -46,11 +47,18 @@ public sealed class TechnicianPerformanceController(
                  workTechnicians.Contains(person.Id) || sessionTechnicians.Contains(person.Id) || shiftTechnicians.Contains(person.Id)))
             .OrderBy(person => person.Name).ThenBy(person => person.Id)
             .Select(person => new TechnicianPerformanceOption(person.Id, person.Name)).ToListAsync(cancellationToken);
-        var brands = await orders.Select(order => order.Brand).Distinct().ToListAsync(cancellationToken);
+        var catalog = await orders.Select(order => new { order.Brand, order.Model, order.OrderType })
+            .Distinct().ToListAsync(cancellationToken);
+        var brands = catalog.GroupBy(order => TechnicianPerformanceReport.NormalizeBrand(order.Brand), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => group.Key).ToArray();
+        var models = brands.SelectMany(group => group.Select(order => TechnicianPerformanceReport.NormalizeModel(order.Model))
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(model => model)
+            .Select(model => new TechnicianPerformanceModelOption(group.Key, model))).ToArray();
+        var orderTypes = catalog.Select(order => TechnicianPerformanceReport.NormalizeOrderType(order.OrderType))
+            .Distinct(StringComparer.Ordinal).OrderBy(type => type).ToArray();
         var (minimum, maximum) = UtilizationRange(scope.TenantId);
-        return Ok(new TechnicianPerformanceOptions(scope.Points, people,
-            brands.Select(TechnicianPerformanceReport.NormalizeBrand).Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(brand => brand).ToArray(), minimum, maximum));
+        return Ok(new TechnicianPerformanceOptions(scope.Points, people, brands.Select(group => group.Key).ToArray(),
+            models, orderTypes, minimum, maximum));
     }
 
     [HttpGet]
@@ -66,6 +74,8 @@ public sealed class TechnicianPerformanceController(
         if (start > end || end == DateOnly.MaxValue || end.DayNumber - start.DayNumber >= TechnicianPerformanceReport.MaxPeriodDays)
             return BadRequest(new { message = $"Seleccione un período válido de máximo {TechnicianPerformanceReport.MaxPeriodDays} días." });
         var brand = string.IsNullOrWhiteSpace(query.Brand) ? null : query.Brand.Trim();
+        var model = string.IsNullOrWhiteSpace(query.Model) ? null : query.Model.Trim();
+        var orderType = string.IsNullOrWhiteSpace(query.OrderType) ? null : TechnicianPerformanceReport.NormalizeOrderType(query.OrderType);
         var (utcFrom, utcUntil) = TechnicianPerformanceReport.Period(start, end);
         var localFrom = start.ToDateTime(TimeOnly.MinValue);
         var localUntil = end.AddDays(1).ToDateTime(TimeOnly.MinValue);
@@ -79,7 +89,8 @@ public sealed class TechnicianPerformanceController(
                                (!query.TechnicianId.HasValue || session.TechnicianId == query.TechnicianId) &&
                                session.StartedAt < utcUntil && session.EndedAt > utcFrom
                            select new TechnicianPerformanceSession(order.BranchId!.Value, order.Branch!.Name,
-                               session.TechnicianId, session.TechnicianName, order.Brand, session.StartedAt, session.EndedAt);
+                               session.TechnicianId, session.TechnicianName, order.Brand, session.StartedAt, session.EndedAt,
+                               new TechnicianPerformanceOrderInfo(order.Id, order.OrderNumber, order.Model, order.OrderType));
         var sessions = await sessionQuery.ToListAsync(cancellationToken);
 
         var workQuery = from work in db.ServiceOrderWorks.AsNoTracking()
@@ -100,11 +111,21 @@ public sealed class TechnicianPerformanceController(
                         select new TechnicianPerformanceWork(work.Id, order.BranchId!.Value, order.Branch!.Name,
                             technicianId, work.Technician == null || work.Technician == "" ? order.Technician : work.Technician,
                             order.Brand, work.EstimatedTimeHours,
-                            workSessions.Any(session => session.ServiceOrderWorkId == work.Id) ? null : work.ActualTimeHours, completedAt);
+                            workSessions.Any(session => session.ServiceOrderWorkId == work.Id) ? null : work.ActualTimeHours, completedAt,
+                            new TechnicianPerformanceOrderInfo(order.Id, order.OrderNumber, order.Model, order.OrderType));
         var works = await workQuery.ToListAsync(cancellationToken);
         var (minimum, maximum) = UtilizationRange(scope.TenantId);
-        return Ok(TechnicianPerformanceReport.Calculate(start, end, scope.BranchId, query.TechnicianId, brand,
-            minimum, maximum, availability, works, sessions));
+        var report = TechnicianPerformanceReport.Calculate(start, end, scope.BranchId, query.TechnicianId, brand,
+            minimum, maximum, availability, works, sessions, model, orderType);
+        if (!query.Export) return Ok(report);
+
+        report = report with
+        {
+            BranchName = scope.Points.FirstOrDefault(point => point.Id == scope.BranchId)?.Name,
+            TechnicianName = report.Rows.FirstOrDefault(row => row.TechnicianId == query.TechnicianId)?.TechnicianName,
+        };
+        return File(TechnicianPerformanceWorkbook.Create(report), TechnicianPerformanceWorkbook.ContentType,
+            $"indicadores-tecnicos-{start:yyyyMMdd}-{end:yyyyMMdd}.xlsx");
     }
 
     private async Task<List<TechnicianPerformanceAvailability>> LoadAvailabilityAsync(ReportScope scope, int? technicianId,

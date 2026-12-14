@@ -4,6 +4,7 @@ import { isAxiosError } from 'axios';
 import { Download } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { downloadReport, orderTypeLabel, orderTypeOptions } from '../utils/workshopReports';
 
 interface WorkshopOrder {
     id: number;
@@ -42,15 +43,6 @@ interface WorkshopReport {
     orders: WorkshopOrder[];
 }
 
-const orderTypes = [
-    ['GARANTIA', 'Garantía'],
-    ['REVISION_GARANTIA', 'Revisión de garantía'],
-    ['MANTENIMIENTO_PROGRAMADO', 'Mantenimiento programado'],
-    ['REPARACION', 'Reparación'],
-    ['RETORNO', 'Retorno'],
-    ['OTRO', 'Otro'],
-];
-const orderTypeLabel = (value: string) => orderTypes.find(([type]) => type === value)?.[1] ?? value;
 const cutoffLabels: Record<string, string> = {
     SIN_INGRESO: 'Sin ingreso al corte',
     ABIERTA: 'Abierta',
@@ -139,14 +131,7 @@ const WorkshopOperationalReport = () => {
                 params: parameters,
                 responseType: 'blob',
             });
-            const url = URL.createObjectURL(response.data);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `taller-operativo-${result.report.start}-${result.report.end}.xlsx`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            downloadReport(response.data, `taller-operativo-${result.report.start}-${result.report.end}.xlsx`);
         } catch {
             setError('No se pudo descargar el informe en Excel.');
         } finally {
@@ -195,7 +180,7 @@ const WorkshopOperationalReport = () => {
                     <label className="space-y-1 text-sm font-medium text-slate-700">Tipo de orden
                         <select className={inputClass} value={orderType} onChange={event => setOrderType(event.target.value)}>
                             <option value="">Todos los tipos</option>
-                            {orderTypes.map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+                            {orderTypeOptions.map(([type, label]) => <option key={type} value={type}>{label}</option>)}
                         </select>
                     </label>
                 </div>

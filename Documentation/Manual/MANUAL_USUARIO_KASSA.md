@@ -218,11 +218,15 @@ Para TALLER OPERATIVO, seleccione período y fecha de corte y use los filtros de
 
 ![Reportes](assets/32_reportes.png)
 
-Para INDICADORES DE TÉCNICOS, seleccione hasta 93 días en hora de Colombia y filtre por punto, técnico o marca. Pulse GENERAR. Utilización divide las horas trabajadas entre las disponibles. Eficiencia divide las horas facturadas entre las trabajadas. Productividad divide las horas facturadas entre las disponibles.
+Para INDICADORES DE TÉCNICOS, seleccione hasta 93 días en hora de Colombia. Puede filtrar por punto, técnico, marca, modelo y tipo de orden. Pulse GENERAR INFORME. Utilización divide las horas trabajadas entre las disponibles. Eficiencia divide las horas facturadas entre las trabajadas. Productividad divide las horas facturadas entre las disponibles.
 
-Las horas disponibles salen de turnos y ausencias. Las trabajadas salen de tramos cerrados del cronómetro, sin pausas. Las facturadas reflejan el tiempo estándar registrado para trabajos terminados de cliente o fábrica. Las horas manuales se muestran aparte. El filtro de marca mantiene toda la jornada del punto como base. Revise los avisos cuando una tasa aparezca como SIN BASE.
+Las horas disponibles salen de turnos y ausencias. Las trabajadas salen de tramos cerrados del cronómetro, sin pausas. Las facturadas reflejan el tiempo estándar registrado para trabajos terminados de cliente o fábrica. Las horas manuales se muestran aparte. Los filtros de marca, modelo y tipo de orden se aplican al trabajo y mantienen toda la jornada del punto como base. Revise los avisos cuando una tasa aparezca como SIN BASE.
 
 ![Indicadores de técnicos](assets/32a_indicadores_tecnicos.png)
+
+En el detalle por orden, consulte el número de OT, el técnico, sus horas y los avisos de datos faltantes. Use DESCARGAR EXCEL para guardar el resumen, los datos por técnico y todas las órdenes del resultado con los filtros de la última consulta generada. Kassa calcula los totales antes de redondear las horas de cada fila.
+
+![Detalle por orden y técnico](assets/32b_detalle_indicadores_tecnicos.png)
 
 ## 12. CONTROLES DIARIOS
 

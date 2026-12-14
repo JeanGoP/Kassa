@@ -635,11 +635,18 @@ def build_docx() -> None:
     ], "Las fechas se muestran en hora de Colombia. El informe señala inconsistencias de fechas y deja pendientes los tickets netos.")
 
     add_procedure(doc, "Consultar los indicadores de técnicos", [
-        "Abra REPORTES y seleccione INDICADORES DE TÉCNICOS. Elija un período de hasta 93 días en hora de Colombia. Puede filtrar por punto, técnico y marca.",
-        "Pulse GENERAR y revise el resumen y el detalle por técnico y punto. Utilización divide horas trabajadas entre disponibles. Eficiencia divide horas facturadas entre trabajadas. Productividad divide horas facturadas entre disponibles.",
+        "Abra REPORTES y seleccione INDICADORES DE TÉCNICOS. Elija un período de hasta 93 días en hora de Colombia. Puede filtrar por punto, técnico, marca, modelo y tipo de orden.",
+        "Pulse GENERAR INFORME. Utilización divide horas trabajadas entre disponibles. Eficiencia divide horas facturadas entre trabajadas. Productividad divide horas facturadas entre disponibles.",
         "Revise los avisos de cobertura. Las horas trabajadas salen de tramos cerrados del cronómetro y excluyen las pausas. Las horas facturadas representan el tiempo estándar registrado en trabajos terminados de cliente o fábrica.",
-    ], "La marca filtra los trabajos. La disponibilidad corresponde a toda la jornada del punto. Las horas manuales se muestran aparte y las tasas que carecen de base se indican como SIN BASE.")
+    ], "Los filtros de marca, modelo y tipo de orden se aplican al trabajo. Las horas disponibles corresponden a toda la jornada del punto. Las horas manuales se muestran aparte.")
     add_figure(doc, "32a_indicadores_tecnicos.png", "Indicadores y horas por técnico y punto.", width=5.45)
+    doc.add_page_break()
+    add_procedure(doc, "Revisar y exportar las órdenes del informe", [
+        "Ubique el detalle por orden y revise el número de OT, el técnico, las horas y los avisos de cada fila. Recorra las páginas para consultar todas las órdenes del resultado.",
+        "Pulse DESCARGAR EXCEL en el informe generado. El archivo contiene las hojas Resumen, Técnicos y Órdenes con los filtros aplicados a la última consulta. La hoja Órdenes incluye todas las filas del resultado.",
+        "Vuelva a generar el informe después de cambiar un filtro. Un indicador SIN BASE señala que faltan datos para calcular la tasa.",
+    ], "Kassa calcula los totales antes de redondear las horas de cada fila.")
+    add_figure(doc, "32b_detalle_indicadores_tecnicos.png", "Detalle de las horas por orden y técnico.", width=6.55)
 
     add_section_break(doc, "12. Controles diarios y solución de problemas", "Estas listas ayudan a mantener la calidad de los datos y resolver los incidentes más comunes sin alterar la trazabilidad.")
     add_title(doc, "Inicio de jornada", 2)
@@ -921,11 +928,15 @@ Para TALLER OPERATIVO, seleccione período y fecha de corte y use los filtros de
 
 ![Reportes](assets/32_reportes.png)
 
-Para INDICADORES DE TÉCNICOS, seleccione hasta 93 días en hora de Colombia y filtre por punto, técnico o marca. Pulse GENERAR. Utilización divide las horas trabajadas entre las disponibles. Eficiencia divide las horas facturadas entre las trabajadas. Productividad divide las horas facturadas entre las disponibles.
+Para INDICADORES DE TÉCNICOS, seleccione hasta 93 días en hora de Colombia. Puede filtrar por punto, técnico, marca, modelo y tipo de orden. Pulse GENERAR INFORME. Utilización divide las horas trabajadas entre las disponibles. Eficiencia divide las horas facturadas entre las trabajadas. Productividad divide las horas facturadas entre las disponibles.
 
-Las horas disponibles salen de turnos y ausencias. Las trabajadas salen de tramos cerrados del cronómetro, sin pausas. Las facturadas reflejan el tiempo estándar registrado para trabajos terminados de cliente o fábrica. Las horas manuales se muestran aparte. El filtro de marca mantiene toda la jornada del punto como base. Revise los avisos cuando una tasa aparezca como SIN BASE.
+Las horas disponibles salen de turnos y ausencias. Las trabajadas salen de tramos cerrados del cronómetro, sin pausas. Las facturadas reflejan el tiempo estándar registrado para trabajos terminados de cliente o fábrica. Las horas manuales se muestran aparte. Los filtros de marca, modelo y tipo de orden se aplican al trabajo y mantienen toda la jornada del punto como base. Revise los avisos cuando una tasa aparezca como SIN BASE.
 
 ![Indicadores de técnicos](assets/32a_indicadores_tecnicos.png)
+
+En el detalle por orden, consulte el número de OT, el técnico, sus horas y los avisos de datos faltantes. Use DESCARGAR EXCEL para guardar el resumen, los datos por técnico y todas las órdenes del resultado con los filtros de la última consulta generada. Kassa calcula los totales antes de redondear las horas de cada fila.
+
+![Detalle por orden y técnico](assets/32b_detalle_indicadores_tecnicos.png)
 
 ## 12. CONTROLES DIARIOS
 
