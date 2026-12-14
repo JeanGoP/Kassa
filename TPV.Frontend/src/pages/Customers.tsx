@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { calculateNitVerificationDigit } from '../utils/nit';
 import AddressBuilder from '../components/AddressBuilder';
-import { departments, cities } from '../utils/colombiaLocations';
+import { departments, cities, divipolaSource } from '../utils/colombiaLocations';
 import { Users, Plus, Edit, Trash, X, Search, MapPin } from 'lucide-react';
 
 interface Customer {
@@ -13,9 +13,10 @@ interface Customer {
     phone: string;
     address: string;
     taxId: string;
-    identificationType: string;
-    department?: string;
-    city?: string;
+    identificationType?: string | null;
+    taxVerificationDigit?: number | null;
+    department?: string | null;
+    city?: string | null;
 }
 
 const IDENTIFICATION_TYPES = [
@@ -29,7 +30,17 @@ const IDENTIFICATION_TYPES = [
     "PPT Permiso por Protección Temporal",
     "NUIP Número Único de Identificación Personal",
     "NIT Número de Identificación Tributaria"
-];
+].map(label => ({ code: label.split(' ')[0], label }));
+
+function identificationCode(value: string | null | undefined) {
+    const prefix = value?.trim().split(/\s+/, 1)[0]?.toUpperCase();
+    return IDENTIFICATION_TYPES.find(type => type.code === prefix)?.code ?? value ?? '';
+}
+
+const isNit = (code: string) => code === 'NIT' || code === '31';
+
+const locationName = (name: string) =>
+    name.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 const Customers = () => {
     const [customers, setCustomers] = useState<Customer[]>([]);
@@ -64,6 +75,16 @@ const Customers = () => {
         department: '',
         city: ''
     });
+
+    const documentIsNit = isNit(formData.identificationType);
+    const taxId = formData.taxId.trim();
+    const savedDigit = currentCustomer && currentCustomer.taxId?.trim() === taxId && isNit(identificationCode(currentCustomer.identificationType))
+        ? currentCustomer.taxVerificationDigit
+        : null;
+    const verificationDigit = savedDigit ?? (/^[0-9]{1,15}$/.test(taxId) ? calculateNitVerificationDigit(taxId) : '');
+    const selectedDepartment = departments.find(department => department.id === formData.department.trim().padStart(2, '0'))
+        ?? departments.find(department => locationName(department.name) === locationName(formData.department));
+    const departmentCities = cities.filter(city => city.departmentId === selectedDepartment?.id);
 
     useEffect(() => {
         fetchCustomers();
@@ -123,7 +144,9 @@ const Customers = () => {
                 phone: formData.phone,
                 address: formData.address,
                 taxId: formData.taxId,
-                identificationType: formData.identificationType
+                identificationType: formData.identificationType,
+                department: formData.department || null,
+                city: formData.city || null
             };
 
             if (currentCustomer) {
@@ -174,7 +197,7 @@ const Customers = () => {
                 phone: customer.phone || '',
                 address: customer.address || '',
                 taxId: customer.taxId || '',
-                identificationType: customer.identificationType || '',
+                identificationType: identificationCode(customer.identificationType),
                 department: customer.department || '',
                 city: customer.city || ''
             });
@@ -199,6 +222,7 @@ const Customers = () => {
     };
 
     const handleCloseModal = () => {
+        setShowAddressBuilder(false);
         setIsModalOpen(false);
         setCurrentCustomer(null);
     };
@@ -258,8 +282,13 @@ const Customers = () => {
                                         <div className="text-xs text-gray-400">{customer.address}</div>
                                     </td>
                                     <td className="p-4 text-sm">
-                                        <div className="font-medium">{customer.taxId || '-'}</div>
-                                        <div className="text-xs text-gray-500">{customer.identificationType}</div>
+                                        <div className="font-medium">
+                                            {customer.taxId || '-'}
+                                            {customer.taxVerificationDigit != null && <span className="ml-2 text-xs text-gray-500">DV {customer.taxVerificationDigit}</span>}
+                                        </div>
+                                        <div className="text-xs text-gray-500">
+                                            {IDENTIFICATION_TYPES.find(type => type.code === identificationCode(customer.identificationType))?.label ?? customer.identificationType}
+                                        </div>
                                     </td>
                                     <td className="p-4 text-sm">
                                         <div>{customer.phone}</div>
@@ -344,8 +373,11 @@ const Customers = () => {
                                         required
                                     >
                                         <option value="">Seleccione...</option>
+                                        {formData.identificationType && !IDENTIFICATION_TYPES.some(type => type.code === formData.identificationType) && (
+                                            <option value={formData.identificationType}>{formData.identificationType}</option>
+                                        )}
                                         {IDENTIFICATION_TYPES.map(type => (
-                                            <option key={type} value={type}>{type}</option>
+                                            <option key={type.code} value={type.code}>{type.label}</option>
                                         ))}
                                     </select>
                                 </div>
@@ -358,16 +390,18 @@ const Customers = () => {
                                             value={formData.taxId}
                                             onChange={(e) => setFormData({...formData, taxId: e.target.value})}
                                             onBlur={handleCheckTaxId}
+                                            placeholder={documentIsNit ? 'NIT sin DV' : undefined}
                                             required
                                         />
-                                        {formData.identificationType.includes('NIT') && (
+                                        {documentIsNit && (
                                             <div className="w-20">
                                                 <input
                                                     type="text"
                                                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-center bg-gray-50 text-gray-500 outline-none"
-                                                    value={calculateNitVerificationDigit(formData.taxId)}
+                                                    value={verificationDigit}
                                                     readOnly
                                                     title="Dígito de Verificación"
+                                                    aria-label="Dígito de verificación"
                                                     placeholder="DV"
                                                 />
                                             </div>
@@ -437,33 +471,50 @@ const Customers = () => {
                             
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">Departamento</label>
+                                    <label htmlFor="customer-department" className="block text-sm font-medium text-gray-700 mb-1">Departamento</label>
                                     <select
+                                        id="customer-department"
                                         className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
                                         value={formData.department}
                                         onChange={(e) => setFormData({...formData, department: e.target.value, city: ''})}
                                     >
                                         <option value="">Seleccione...</option>
+                                        {formData.department && !departments.some(dept => dept.id === formData.department) && (
+                                            <option value={formData.department}>{formData.department}</option>
+                                        )}
                                         {departments.map(dept => (
                                             <option key={dept.id} value={dept.id}>{dept.name}</option>
                                         ))}
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">Ciudad</label>
+                                    <label htmlFor="customer-city" className="block text-sm font-medium text-gray-700 mb-1">Municipio</label>
                                     <select
+                                        id="customer-city"
                                         className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
                                         value={formData.city}
-                                        onChange={(e) => setFormData({...formData, city: e.target.value})}
+                                        onChange={(e) => setFormData({
+                                            ...formData,
+                                            city: e.target.value,
+                                            department: e.target.value ? selectedDepartment?.id ?? formData.department : formData.department
+                                        })}
                                         disabled={!formData.department}
                                     >
                                         <option value="">Seleccione...</option>
-                                        {cities.filter(c => c.departmentId === formData.department).map(city => (
-                                            <option key={city.id} value={city.id}>{city.name}</option>
+                                        {formData.city && !departmentCities.some(city => city.id === formData.city) && (
+                                            <option value={formData.city}>{formData.city}</option>
+                                        )}
+                                        {departmentCities.map(city => (
+                                            <option key={city.id} value={city.id}>
+                                                {city.name} ({city.id}){city.kind !== 'Municipio' && ` · ${city.kind}`}
+                                            </option>
                                         ))}
                                     </select>
                                 </div>
                             </div>
+                            <p className="text-xs text-slate-500" title={`${divipolaSource.license} · ${divipolaSource.licenseUrl} · ${divipolaSource.termsUrl}`}>
+                                DIVIPOLA del DANE. {divipolaSource.attribution}. Datos del {divipolaSource.lastDataUpdate}.
+                            </p>
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
@@ -476,9 +527,10 @@ const Customers = () => {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">Dirección</label>
+                                    <label htmlFor="customer-address" className="block text-sm font-medium text-gray-700 mb-1">Dirección</label>
                                     <div className="flex gap-2">
                                         <input 
+                                            id="customer-address"
                                             type="text" 
                                             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none bg-gray-50"
                                             value={formData.address}
@@ -489,7 +541,7 @@ const Customers = () => {
                                             type="button"
                                             onClick={() => setShowAddressBuilder(true)}
                                             className="bg-blue-50 hover:bg-blue-100 text-blue-600 p-2 rounded-lg border border-blue-200 transition-colors"
-                                            title="Generador de Direcciones DIAN"
+                                            title="Generador de direcciones urbanas y rurales"
                                         >
                                             <MapPin size={20} />
                                         </button>

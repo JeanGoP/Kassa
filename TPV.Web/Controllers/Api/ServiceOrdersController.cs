@@ -5,12 +5,13 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using TPV.Application.DTOs;
 using TPV.Application.Interfaces;
+using TPV.Infrastructure.Identity;
 
 namespace TPV.Web.Controllers.Api
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize]
+    [Authorize(Policy = Permissions.MenusWorkshopView)]
     public class ServiceOrdersController : ControllerBase
     {
         private readonly IServiceOrderService _service;
@@ -23,7 +24,9 @@ namespace TPV.Web.Controllers.Api
         [HttpGet]
         public async Task<ActionResult<IEnumerable<ServiceOrderDto>>> GetAll([FromQuery] string? search)
         {
-            var result = await _service.GetAllAsync(search ?? string.Empty);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var result = await _service.GetAllAsync(search ?? string.Empty, userId);
             return Ok(result);
         }
 
@@ -47,7 +50,9 @@ namespace TPV.Web.Controllers.Api
         [HttpGet("{id}")]
         public async Task<ActionResult<ServiceOrderDto>> GetById(int id)
         {
-            var result = await _service.GetByIdAsync(id);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var result = await _service.GetByIdAsync(id, userId);
             if (result == null) return NotFound();
             return Ok(result);
         }
@@ -55,7 +60,9 @@ namespace TPV.Web.Controllers.Api
         [HttpGet("{id}/workspace")]
         public async Task<ActionResult<ServiceOrderWorkspaceDto>> GetWorkspace(int id)
         {
-            var result = await _service.GetWorkspaceAsync(id);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var result = await _service.GetWorkspaceAsync(id, userId);
             if (result == null) return NotFound();
             return Ok(result);
         }
@@ -80,16 +87,21 @@ namespace TPV.Web.Controllers.Api
         [HttpGet("{id}/works")]
         public async Task<ActionResult<IEnumerable<ServiceOrderWorkDto>>> GetWorks(int id)
         {
-            var result = await _service.GetWorksByOrderAsync(id);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var result = await _service.GetWorksByOrderAsync(id, userId);
+            if (result == null) return NotFound();
             return Ok(result);
         }
 
         [HttpPost("{id}/works")]
         public async Task<ActionResult<ServiceOrderWorkDto>> AddWork(int id, CreateServiceOrderWorkDto dto)
         {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             try
             {
-                var result = await _service.AddWorkAsync(id, dto);
+                var result = await _service.AddWorkAsync(id, dto, userId);
                 if (result == null) return NotFound();
                 return CreatedAtAction(nameof(GetWorks), new { id }, result);
             }
@@ -102,9 +114,11 @@ namespace TPV.Web.Controllers.Api
         [HttpPut("{id}/works/{workId}")]
         public async Task<ActionResult<ServiceOrderWorkDto>> UpdateWork(int id, int workId, CreateServiceOrderWorkDto dto)
         {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             try
             {
-                var result = await _service.UpdateWorkAsync(id, workId, dto);
+                var result = await _service.UpdateWorkAsync(id, workId, dto, userId);
                 if (result == null) return NotFound();
                 return Ok(result);
             }
@@ -117,9 +131,11 @@ namespace TPV.Web.Controllers.Api
         [HttpPut("{id}/works/{workId}/status")]
         public async Task<ActionResult<ServiceOrderWorkDto>> UpdateWorkStatus(int id, int workId, ServiceOrderWorkStatusDto dto)
         {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             try
             {
-                var result = await _service.UpdateWorkStatusAsync(id, workId, dto);
+                var result = await _service.UpdateWorkStatusAsync(id, workId, dto, userId);
                 if (result == null) return NotFound();
                 return Ok(result);
             }
@@ -132,7 +148,10 @@ namespace TPV.Web.Controllers.Api
         [HttpGet("{id}/parts")]
         public async Task<ActionResult<IEnumerable<ServiceOrderPartDto>>> GetParts(int id)
         {
-            var result = await _service.GetPartsByOrderAsync(id);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var result = await _service.GetPartsByOrderAsync(id, userId);
+            if (result == null) return NotFound();
             return Ok(result);
         }
 
@@ -170,7 +189,7 @@ namespace TPV.Web.Controllers.Api
             try
             {
                 var result = await _service.CloseOrderAsync(id, dto, userId);
-                if (result == null) return BadRequest(new { message = "No se pudo cerrar la orden. Verifique el estado y el checklist." });
+                if (result == null) return NotFound();
                 return Ok(result);
             }
             catch (InvalidOperationException ex)

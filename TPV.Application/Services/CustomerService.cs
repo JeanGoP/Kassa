@@ -12,6 +12,12 @@ namespace TPV.Application.Services
 {
     public class CustomerService : ICustomerService
     {
+        private static readonly HashSet<string> IdentificationCodes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "RCN", "TI", "CC", "CD", "CE", "PA", "PEP", "PPT", "NUIP", "NIT"
+        };
+        private static readonly int[] NitDigitWeights = { 3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71 };
+
         private readonly IRepository<Customer> _customerRepository;
         private readonly ILogger<CustomerService> _logger;
 
@@ -31,39 +37,14 @@ namespace TPV.Application.Services
                 orderBy: q => q.OrderBy(c => c.LastName)
             );
 
-            return customers.Select(c => new CustomerDto
-            {
-                Id = c.Id,
-                FirstName = c.FirstName,
-                LastName = c.LastName,
-                Email = c.Email,
-                Phone = c.Phone,
-                Address = c.Address,
-                IdentificationType = c.IdentificationType,
-                TaxId = c.TaxId,
-                Department = c.Department,
-                City = c.City
-            });
+            return customers.Select(MapCustomer);
         }
 
         public async Task<CustomerDto> GetByIdAsync(int id)
         {
             var c = await _customerRepository.GetByIdAsync(id);
             if (c == null) return null;
-
-            return new CustomerDto
-            {
-                Id = c.Id,
-                FirstName = c.FirstName,
-                LastName = c.LastName,
-                Email = c.Email,
-                Phone = c.Phone,
-                Address = c.Address,
-                IdentificationType = c.IdentificationType,
-                TaxId = c.TaxId,
-                Department = c.Department,
-                City = c.City
-            };
+            return MapCustomer(c);
         }
 
         public async Task<CustomerDto> CreateAsync(CreateCustomerDto dto)
@@ -78,6 +59,7 @@ namespace TPV.Application.Services
                 }
             }
 
+            var identificationType = NormalizeIdentificationType(dto.IdentificationType);
             var customer = new Customer
             {
                 FirstName = dto.FirstName,
@@ -85,8 +67,9 @@ namespace TPV.Application.Services
                 Email = dto.Email,
                 Phone = dto.Phone,
                 Address = dto.Address,
-                IdentificationType = dto.IdentificationType,
+                IdentificationType = identificationType,
                 TaxId = dto.TaxId,
+                TaxVerificationDigit = CalculateTaxVerificationDigit(identificationType, dto.TaxId),
                 Department = dto.Department,
                 City = dto.City,
                 IsActive = true
@@ -96,19 +79,7 @@ namespace TPV.Application.Services
             {
                 var created = await _customerRepository.AddAsync(customer);
 
-                return new CustomerDto
-                {
-                    Id = created.Id,
-                    FirstName = created.FirstName,
-                    LastName = created.LastName,
-                    Email = created.Email,
-                    Phone = created.Phone,
-                    Address = created.Address,
-                    IdentificationType = created.IdentificationType,
-                    TaxId = created.TaxId,
-                    Department = created.Department,
-                    City = created.City
-                };
+                return MapCustomer(created);
             }
             catch (System.Exception ex)
             {
@@ -142,13 +113,18 @@ namespace TPV.Application.Services
                     }
                 }
 
+                var identificationType = NormalizeIdentificationType(dto.IdentificationType);
+                var sameNit = IsNit(customer.IdentificationType) && IsNit(identificationType) && dto.TaxId == customer.TaxId;
+                var verificationDigit = sameNit ? customer.TaxVerificationDigit : null;
+
                 customer.FirstName = dto.FirstName;
                 customer.LastName = dto.LastName;
                 customer.Email = dto.Email;
                 customer.Phone = dto.Phone;
                 customer.Address = dto.Address;
-                customer.IdentificationType = dto.IdentificationType;
+                customer.IdentificationType = identificationType;
                 customer.TaxId = dto.TaxId;
+                customer.TaxVerificationDigit = verificationDigit ?? CalculateTaxVerificationDigit(identificationType, dto.TaxId);
                 customer.Department = dto.Department;
                 customer.City = dto.City;
 
@@ -176,6 +152,45 @@ namespace TPV.Application.Services
             {
                 await _customerRepository.DeleteAsync(customer);
             }
+        }
+
+        private static CustomerDto MapCustomer(Customer customer) => new()
+        {
+            Id = customer.Id,
+            FirstName = customer.FirstName,
+            LastName = customer.LastName,
+            Email = customer.Email,
+            Phone = customer.Phone,
+            Address = customer.Address,
+            IdentificationType = customer.IdentificationType,
+            TaxId = customer.TaxId,
+            TaxVerificationDigit = customer.TaxVerificationDigit,
+            Department = customer.Department,
+            City = customer.City
+        };
+
+        private static string? NormalizeIdentificationType(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return value;
+            var code = value.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)[0];
+            return IdentificationCodes.Contains(code) ? code.ToUpperInvariant() : value;
+        }
+
+        private static bool IsNit(string? identificationType) => NormalizeIdentificationType(identificationType) is "NIT" or "31";
+
+        private static int? CalculateTaxVerificationDigit(string? identificationType, string? taxId)
+        {
+            if (!IsNit(identificationType) || string.IsNullOrEmpty(taxId) ||
+                taxId.Length > NitDigitWeights.Length || !taxId.All(char.IsAsciiDigit)) return null;
+
+            var sum = 0;
+            for (var index = 0; index < taxId.Length; index++)
+            {
+                sum += (taxId[^(index + 1)] - '0') * NitDigitWeights[index];
+            }
+
+            var remainder = sum % 11;
+            return remainder <= 1 ? remainder : 11 - remainder;
         }
     }
 }

@@ -203,11 +203,14 @@ namespace TPV.Application.Services
             return true;
         }
 
-        public async Task<RegisteredVehicleDto> RegisterOperationAsync(RegisterVehicleOperationDto dto)
+        public async Task<RegisteredVehicleDto> RegisterOperationAsync(RegisterVehicleOperationDto dto, bool workshopIntake = false)
         {
             var chassis = NormalizeChassis(dto.ChassisNumber);
             var matches = await _vehicleRepository.GetAsync(v => v.TenantId == dto.TenantId && v.ChassisNumber == chassis);
             var vehicle = matches.FirstOrDefault();
+            var engineNumber = CleanUpper(dto.EngineNumber);
+            var plate = CleanUpper(dto.Plate);
+            if (workshopIntake) await ValidateWorkshopIntakeAsync(dto, chassis, engineNumber, plate, vehicle);
             await ValidateCustomerAsync(dto.CustomerId, dto.TenantId);
             var catalog = await ResolveCatalogAsync(dto.TenantId, dto.BrandId, dto.VehicleModelId, dto.Brand, dto.Model);
 
@@ -218,8 +221,8 @@ namespace TPV.Application.Services
                     TenantId = dto.TenantId,
                     BranchId = dto.BranchId,
                     ChassisNumber = chassis,
-                    EngineNumber = CleanUpper(dto.EngineNumber),
-                    Plate = CleanUpper(dto.Plate),
+                    EngineNumber = engineNumber,
+                    Plate = plate,
                     BrandId = catalog.Brand.Id,
                     BrandCatalog = catalog.Brand,
                     VehicleModelId = catalog.Model.Id,
@@ -236,7 +239,7 @@ namespace TPV.Application.Services
                 return ToRegistered(vehicle);
             }
 
-            var ownerChanged = dto.CustomerId.HasValue && vehicle.CurrentOwnerId != dto.CustomerId;
+            var ownerChanged = !workshopIntake && dto.CustomerId.HasValue && vehicle.CurrentOwnerId != dto.CustomerId;
             if (ownerChanged)
             {
                 await CloseCurrentOwnershipAsync(vehicle.Id, dto.OperationDate);
@@ -245,8 +248,8 @@ namespace TPV.Application.Services
             }
 
             vehicle.BranchId = dto.BranchId;
-            vehicle.EngineNumber = CleanUpper(dto.EngineNumber) ?? vehicle.EngineNumber;
-            vehicle.Plate = CleanUpper(dto.Plate) ?? vehicle.Plate;
+            vehicle.EngineNumber = engineNumber ?? vehicle.EngineNumber;
+            if (!workshopIntake) vehicle.Plate = plate ?? vehicle.Plate;
             vehicle.BrandId = catalog.Brand.Id;
             vehicle.BrandCatalog = catalog.Brand;
             vehicle.VehicleModelId = catalog.Model.Id;
@@ -262,6 +265,37 @@ namespace TPV.Application.Services
             await _vehicleRepository.UpdateAsync(vehicle);
             if (ownerChanged) await AddOwnerHistoryAsync(vehicle);
             return ToRegistered(vehicle);
+        }
+
+        private async Task ValidateWorkshopIntakeAsync(RegisterVehicleOperationDto dto, string chassis,
+            string? engineNumber, string? plate, Vehicle? vehicle)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(chassis, "^[A-HJ-NPR-Z0-9]{17}$"))
+                throw new InvalidOperationException("El VIN debe tener 17 caracteres alfanuméricos y no puede contener I, O ni Q.");
+            if (dto.CustomerId is null or <= 0)
+                throw new InvalidOperationException("Seleccione el cliente que presenta el vehículo.");
+            if (dto.Year == null)
+                throw new InvalidOperationException("El año modelo es obligatorio.");
+            ValidateYear(dto.Year);
+            if (dto.Mileage is null or < 0)
+                throw new InvalidOperationException("Registre un kilometraje mayor o igual a cero.");
+            if (vehicle?.LastKnownMileage is decimal lastMileage && dto.Mileage.Value < lastMileage)
+                throw new InvalidOperationException($"El kilometraje no puede ser inferior al último registrado ({lastMileage} km).");
+
+            var recordedPlate = CleanUpper(vehicle?.Plate);
+            if (plate == null && recordedPlate == null && dto.Mileage.Value != 0)
+                throw new InvalidOperationException("Ingrese la placa. Se puede omitir para un vehículo de 0 km o con placa ya registrada.");
+            if (plate != null && recordedPlate != null && plate != recordedPlate)
+                throw new InvalidOperationException("La placa no coincide con la ficha del vehículo. Corrija la ficha antes de continuar.");
+
+            if (engineNumber == null)
+                throw new InvalidOperationException("El número completo del motor es obligatorio.");
+            if (CleanUpper(vehicle?.EngineNumber) is string recordedEngine && engineNumber != recordedEngine)
+                throw new InvalidOperationException("El número de motor no coincide con la ficha del vehículo. Corrija la ficha antes de continuar.");
+            var duplicates = await _vehicleRepository.GetAsync(v => v.TenantId == dto.TenantId &&
+                v.ChassisNumber != chassis && v.EngineNumber != null && v.EngineNumber.Trim().ToUpper() == engineNumber);
+            if (duplicates.Any())
+                throw new InvalidOperationException("El número de motor ya está registrado para otro VIN de la empresa.");
         }
 
         private async Task<(Brand Brand, VehicleModel Model)> ResolveCatalogAsync(
@@ -375,6 +409,7 @@ namespace TPV.Application.Services
         private static RegisteredVehicleDto ToRegistered(Vehicle vehicle) => new()
         {
             VehicleId = vehicle.Id,
+            Plate = vehicle.Plate,
             BrandId = vehicle.BrandId ?? 0,
             VehicleModelId = vehicle.VehicleModelId ?? 0,
             Brand = vehicle.Brand,

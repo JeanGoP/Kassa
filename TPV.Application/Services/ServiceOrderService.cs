@@ -13,8 +13,6 @@ namespace TPV.Application.Services
     {
         private static readonly string[] OrderTypes = { "GARANTIA", "REVISION_GARANTIA", "MANTENIMIENTO_PROGRAMADO", "REPARACION", "RETORNO", "OTRO" };
         private static readonly string[] Origins = { "TALLER", "GARANTIA", "OTRO" };
-        private static readonly string[] Payers = { "CLIENTE", "FABRICA", "INTERNO" };
-        private static readonly string[] ServiceTypes = { "PREVENTIVO", "CORRECTIVO", "GARANTIA", "RETRABAJO" };
         private static readonly string[] PartLineTypes = { "REPUESTO", "INSUMO" };
         private static readonly string[] WorkStatuses = { "PENDIENTE", "EN_PROCESO", "REALIZADO", "CANCELADO" };
         private readonly IRepository<ServiceOrder> _repository;
@@ -36,6 +34,8 @@ namespace TPV.Application.Services
         private readonly IVehicleService _vehicleService;
         private readonly IStockService _stockService;
         private readonly IApplicationTransaction _transaction;
+        private readonly IServiceOrderNumberGenerator _orderNumbers;
+        private readonly IServiceOrderPayerRuleService _payerRules;
 
         public ServiceOrderService(
             IRepository<ServiceOrder> repository,
@@ -56,7 +56,9 @@ namespace TPV.Application.Services
             IUserService userService,
             IVehicleService vehicleService,
             IStockService stockService,
-            IApplicationTransaction transaction)
+            IApplicationTransaction transaction,
+            IServiceOrderNumberGenerator orderNumbers,
+            IServiceOrderPayerRuleService payerRules)
         {
             _repository = repository;
             _customerRepository = customerRepository;
@@ -77,18 +79,25 @@ namespace TPV.Application.Services
             _vehicleService = vehicleService;
             _stockService = stockService;
             _transaction = transaction;
+            _orderNumbers = orderNumbers;
+            _payerRules = payerRules;
         }
 
-        public async Task<IEnumerable<ServiceOrderDto>> GetAllAsync(string search)
+        public async Task<IEnumerable<ServiceOrderDto>> GetAllAsync(string search, string userId)
         {
+            var branchId = await _userService.GetUserBranchIdAsync(userId);
+            if (!branchId.HasValue) return Array.Empty<ServiceOrderDto>();
+
             var orders = await _repository.GetAsync(
                 predicate: o =>
-                    string.IsNullOrEmpty(search) ||
+                    o.BranchId == branchId &&
+                    (string.IsNullOrEmpty(search) ||
+                    o.OrderNumber.Contains(search) ||
                     o.Plate.Contains(search) ||
                     (o.ChassisNumber != null && o.ChassisNumber.Contains(search)) ||
                     (o.Technician != null && o.Technician.Contains(search)) ||
                     o.Customer.FirstName.Contains(search) ||
-                    o.Customer.LastName.Contains(search),
+                    o.Customer.LastName.Contains(search)),
                 orderBy: q => q.OrderByDescending(o => o.IntakeDateTime),
                 includeString: "Customer,StatusHistory"
             );
@@ -145,83 +154,98 @@ namespace TPV.Application.Services
                 throw new InvalidOperationException("Seleccione un tecnico activo de la sucursal.");
             }
 
-            var registeredVehicle = await _vehicleService.RegisterOperationAsync(new RegisterVehicleOperationDto
+            var orderId = await _transaction.ExecuteAsync(async () =>
             {
-                TenantId = branch.TenantId,
-                BranchId = branch.Id,
-                CustomerId = dto.CustomerId,
-                ChassisNumber = dto.ChassisNumber,
-                EngineNumber = dto.EngineNumber,
-                Plate = dto.Plate,
-                BrandId = dto.BrandId,
-                VehicleModelId = dto.VehicleModelId,
-                Brand = dto.Brand,
-                Model = dto.Model,
-                Year = dto.Year,
-                Mileage = dto.Mileage,
-                OperationDate = intakeDateTime
+                var orderNumber = await _orderNumbers.AllocateAsync(branch.TenantId, branch.Id, intakeDateTime);
+                var registeredVehicle = await _vehicleService.RegisterOperationAsync(new RegisterVehicleOperationDto
+                {
+                    TenantId = branch.TenantId,
+                    BranchId = branch.Id,
+                    CustomerId = dto.CustomerId,
+                    ChassisNumber = dto.ChassisNumber,
+                    EngineNumber = dto.EngineNumber,
+                    Plate = dto.Plate,
+                    BrandId = dto.BrandId,
+                    VehicleModelId = dto.VehicleModelId,
+                    Brand = dto.Brand,
+                    Model = dto.Model,
+                    Year = dto.Year,
+                    Mileage = dto.Mileage,
+                    OperationDate = intakeDateTime
+                }, workshopIntake: true);
+
+                var entity = new ServiceOrder
+                {
+                    TenantId = branch.TenantId,
+                    CompanyName = tenant.Name,
+                    CompanyNit = tenant.Nit,
+                    OrderNumber = orderNumber,
+                    BranchId = branch.Id,
+                    CustomerId = dto.CustomerId,
+                    VehicleId = registeredVehicle.VehicleId,
+                    ChassisNumber = VehicleService.NormalizeChassis(dto.ChassisNumber),
+                    EngineNumber = string.IsNullOrWhiteSpace(dto.EngineNumber) ? null : dto.EngineNumber.Trim().ToUpperInvariant(),
+                    Plate = string.IsNullOrWhiteSpace(dto.Plate) ? registeredVehicle.Plate ?? string.Empty : dto.Plate.Trim().ToUpperInvariant(),
+                    BrandId = registeredVehicle.BrandId,
+                    BrandCatalog = null,
+                    VehicleModelId = registeredVehicle.VehicleModelId,
+                    VehicleModel = null,
+                    Brand = registeredVehicle.Brand,
+                    Model = registeredVehicle.Model,
+                    Year = dto.Year,
+                    Mileage = dto.Mileage,
+                    MaintenanceReviewMileage = dto.MaintenanceReviewMileage,
+                    IntakeDateTime = intakeDateTime,
+                    PromisedDeliveryDateTime = dto.PromisedDeliveryDateTime,
+                    OrderType = orderType,
+                    Origin = origin,
+                    ReceivedByUserId = userId,
+                    ReceivedByName = receivedByName,
+                    FuelLevel = dto.FuelLevel,
+                    InitialObservations = dto.InitialObservations,
+                    VisualCondition = dto.VisualCondition,
+                    VisualEvidenceImagesJson = JsonSerializer.Serialize(visualEvidenceImages),
+                    IntakeCustomerSignatureDataUrl = intakeSignature,
+                    Technician = technician.Name,
+                    WorkshopManager = workshopManagerName,
+                    Status = "ABIERTA"
+                };
+
+                await _repository.AddAsync(entity);
+                await AddStatusHistoryAsync(entity, userId, receivedByName, "Orden creada");
+                return entity.Id;
             });
 
-            var entity = new ServiceOrder
-            {
-                TenantId = branch.TenantId,
-                CompanyName = tenant.Name,
-                CompanyNit = tenant.Nit,
-                OrderNumber = GenerateOrderNumber(branch.Id, intakeDateTime),
-                BranchId = branch.Id,
-                CustomerId = dto.CustomerId,
-                VehicleId = registeredVehicle.VehicleId,
-                ChassisNumber = VehicleService.NormalizeChassis(dto.ChassisNumber),
-                EngineNumber = string.IsNullOrWhiteSpace(dto.EngineNumber) ? null : dto.EngineNumber.Trim().ToUpperInvariant(),
-                Plate = dto.Plate,
-                BrandId = registeredVehicle.BrandId,
-                BrandCatalog = null,
-                VehicleModelId = registeredVehicle.VehicleModelId,
-                VehicleModel = null,
-                Brand = registeredVehicle.Brand,
-                Model = registeredVehicle.Model,
-                Year = dto.Year,
-                Mileage = dto.Mileage,
-                MaintenanceReviewMileage = dto.MaintenanceReviewMileage,
-                IntakeDateTime = intakeDateTime,
-                PromisedDeliveryDateTime = dto.PromisedDeliveryDateTime,
-                OrderType = orderType,
-                Origin = origin,
-                ReceivedByUserId = userId,
-                ReceivedByName = receivedByName,
-                FuelLevel = dto.FuelLevel,
-                InitialObservations = dto.InitialObservations,
-                VisualCondition = dto.VisualCondition,
-                VisualEvidenceImagesJson = JsonSerializer.Serialize(visualEvidenceImages),
-                IntakeCustomerSignatureDataUrl = intakeSignature,
-                Technician = technician.Name,
-                WorkshopManager = workshopManagerName,
-                Status = "ABIERTA"
-            };
-
-            await _repository.AddAsync(entity);
-            await AddStatusHistoryAsync(entity, userId, receivedByName, "Orden creada");
-
-            return await GetByIdAsync(entity.Id);
+            return (await GetByIdAsync(orderId, userId))!;
         }
 
-        public async Task<ServiceOrderDto> GetByIdAsync(int id)
+        private async Task<ServiceOrder?> GetOrderInAssignedBranchAsync(
+            int id, string userId, string? includeString = null, bool track = false)
         {
-            var entity = (await _repository.GetAsync(
-                predicate: o => o.Id == id,
-                includeString: "Customer,StatusHistory")).FirstOrDefault();
+            var branchId = await _userService.GetUserBranchIdAsync(userId);
+            if (!branchId.HasValue) return null;
+
+            var orders = await _repository.GetAsync(
+                predicate: o => o.Id == id && o.BranchId == branchId,
+                includeString: includeString,
+                disableTracking: !track);
+            return orders.FirstOrDefault();
+        }
+
+        public async Task<ServiceOrderDto?> GetByIdAsync(int id, string userId)
+        {
+            var entity = await GetOrderInAssignedBranchAsync(id, userId, "Customer,StatusHistory");
+            return entity == null ? null : MapToDto(entity, entity.Customer);
+        }
+
+        public async Task<ServiceOrderWorkspaceDto?> GetWorkspaceAsync(int id, string userId)
+        {
+            var entity = await GetOrderInAssignedBranchAsync(id, userId, "Customer,StatusHistory");
             if (entity == null) return null;
+            var order = MapToDto(entity, entity.Customer);
 
-            return MapToDto(entity, entity.Customer);
-        }
-
-        public async Task<ServiceOrderWorkspaceDto> GetWorkspaceAsync(int id)
-        {
-            var order = await GetByIdAsync(id);
-            if (order == null) return null;
-
-            var works = (await GetWorksByOrderAsync(id)).ToList();
-            var parts = (await GetPartsByOrderAsync(id)).ToList();
+            var works = (await LoadWorksAsync(id)).ToList();
+            var parts = (await LoadPartsAsync(id)).ToList();
             var linkedSale = (await _saleRepository.GetAsync(s => s.ServiceOrderId == id)).FirstOrDefault();
             var invoice = linkedSale == null ? null : await _salesService.GetSaleAsync(linkedSale.Id);
             var billableLabor = works.Where(w => w.AddsToCustomerTotal).Sum(w => w.LaborCost);
@@ -237,6 +261,7 @@ namespace TPV.Application.Services
                 Order = order,
                 Works = works,
                 Parts = parts,
+                PayerRules = await _payerRules.GetAsync(entity.TenantId),
                 Invoice = invoice,
                 BillableLaborTotal = billableLabor,
                 BillableLaborTaxTotal = billableLaborTax,
@@ -247,21 +272,19 @@ namespace TPV.Application.Services
                 CanEdit = !closed,
                 CanClose = !closed && hasDiagnosis && allWorksCompleted,
                 CanInvoice = order.Status == "FINALIZADA" && invoice == null
+                    && billableLabor + billableLaborTax + billableParts > 0
             };
         }
 
         public async Task<ServiceOrderDto> SetDiagnosisAsync(int id, ServiceOrderDiagnosisDto dto, string userId)
         {
-            var entity = await _repository.GetByIdAsync(id);
+            var entity = await GetOrderInAssignedBranchAsync(id, userId, track: true);
             if (entity == null) return null;
 
-            if (entity.Status == "FINALIZADA" || entity.Status == "CANCELADA" || entity.Status == "CERRADA")
-            {
-                throw new InvalidOperationException("No se puede modificar el diagnóstico de una orden finalizada o cerrada.");
-            }
+            EnsureOrderCanBeEdited(entity);
 
             var previousStatus = entity.Status;
-            entity.Status = "EN DIAGNOSTICO";
+            if (entity.Status == "ABIERTA") entity.Status = "EN DIAGNOSTICO";
             entity.ProblemDescription = Clean(dto.ProblemDescription);
             entity.TechnicalDiagnosis = Clean(dto.TechnicalDiagnosis);
             if (string.IsNullOrWhiteSpace(entity.ProblemDescription) || string.IsNullOrWhiteSpace(entity.TechnicalDiagnosis))
@@ -284,7 +307,13 @@ namespace TPV.Application.Services
             return MapToDto(entity, customer);
         }
 
-        public async Task<IEnumerable<ServiceOrderWorkDto>> GetWorksByOrderAsync(int serviceOrderId)
+        public async Task<IEnumerable<ServiceOrderWorkDto>?> GetWorksByOrderAsync(int serviceOrderId, string userId)
+        {
+            var order = await GetOrderInAssignedBranchAsync(serviceOrderId, userId);
+            return order == null ? null : await LoadWorksAsync(serviceOrderId);
+        }
+
+        private async Task<IEnumerable<ServiceOrderWorkDto>> LoadWorksAsync(int serviceOrderId)
         {
             var works = await _workRepository.GetAsync(w => w.ServiceOrderId == serviceOrderId);
 
@@ -300,25 +329,32 @@ namespace TPV.Application.Services
                 LaborCost = w.LaborCost,
                 TaxRate = w.TaxRate,
                 Payer = w.Payer,
-                AddsToCustomerTotal = w.AddsToCustomerTotal,
+                AddsToCustomerTotal = ServiceOrderBilling.IsCustomerBillable(w.Payer, w.AddsToCustomerTotal),
                 ServiceType = w.ServiceType,
                 MaintenanceReviewMileage = w.MaintenanceReviewMileage,
                 Status = w.Status
             });
         }
 
-        public async Task<ServiceOrderWorkDto> AddWorkAsync(int serviceOrderId, CreateServiceOrderWorkDto dto)
+        public Task<ServiceOrderWorkDto> AddWorkAsync(int serviceOrderId, CreateServiceOrderWorkDto dto, string userId) =>
+            _transaction.ExecuteAsync(() => AddWorkCoreAsync(serviceOrderId, dto, userId));
+
+        private async Task<ServiceOrderWorkDto> AddWorkCoreAsync(int serviceOrderId, CreateServiceOrderWorkDto dto, string userId)
         {
-            var order = await _repository.GetByIdAsync(serviceOrderId);
+            var order = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (order == null) return null;
             EnsureOrderCanBeEdited(order);
-            ValidateLineData(dto.Payer, dto.ServiceType, dto.MaintenanceReviewMileage, dto.EstimatedTimeHours, dto.ActualTimeHours);
+            var serviceType = ValidateLineData(dto.ServiceType, dto.MaintenanceReviewMileage, dto.EstimatedTimeHours, dto.ActualTimeHours);
             var description = Clean(dto.Description)
                 ?? throw new InvalidOperationException("La descripcion del trabajo es obligatoria.");
             var assignedTechnician = Clean(order.Technician)
                 ?? throw new InvalidOperationException("La orden debe tener un tecnico asignado desde el ingreso del vehiculo.");
             if (dto.LaborCost < 0) throw new InvalidOperationException("El valor de la mano de obra no puede ser negativo.");
             ValidateTaxRate(dto.TaxRate);
+
+            var rule = (await _payerRules.GetAsync(order.TenantId)).FirstOrDefault(rule => rule.ServiceType == serviceType);
+            var billing = ServiceOrderBilling.Resolve(rule?.WorkPayer ?? dto.Payer,
+                rule?.WorkAddsToCustomerTotal ?? dto.AddsToCustomerTotal);
 
             var entity = new ServiceOrderWork
             {
@@ -330,14 +366,15 @@ namespace TPV.Application.Services
                 ActualTimeHours = dto.ActualTimeHours,
                 LaborCost = dto.LaborCost,
                 TaxRate = dto.TaxRate,
-                Payer = ValidateOption(dto.Payer, Payers, "pagador"),
-                AddsToCustomerTotal = dto.AddsToCustomerTotal,
-                ServiceType = ValidateOption(dto.ServiceType, ServiceTypes, "tipo de servicio"),
+                Payer = billing.Payer,
+                AddsToCustomerTotal = billing.AddsToCustomerTotal,
+                ServiceType = serviceType,
                 MaintenanceReviewMileage = dto.MaintenanceReviewMileage,
                 Status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo")
             };
 
             await _workRepository.AddAsync(entity);
+            await AdvanceOrderOnWorkAsync(order, entity, userId);
 
             return new ServiceOrderWorkDto
             {
@@ -358,14 +395,18 @@ namespace TPV.Application.Services
             };
         }
 
-        public async Task<ServiceOrderWorkDto> UpdateWorkAsync(int serviceOrderId, int workId, CreateServiceOrderWorkDto dto)
+        public Task<ServiceOrderWorkDto> UpdateWorkAsync(int serviceOrderId, int workId, CreateServiceOrderWorkDto dto, string userId) =>
+            _transaction.ExecuteAsync(() => UpdateWorkCoreAsync(serviceOrderId, workId, dto, userId));
+
+        private async Task<ServiceOrderWorkDto> UpdateWorkCoreAsync(
+            int serviceOrderId, int workId, CreateServiceOrderWorkDto dto, string userId)
         {
-            var order = await _repository.GetByIdAsync(serviceOrderId);
+            var order = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (order == null) return null;
             EnsureOrderCanBeEdited(order);
             var entity = await _workRepository.GetByIdAsync(workId);
             if (entity == null || entity.ServiceOrderId != serviceOrderId) return null;
-            ValidateLineData(dto.Payer, dto.ServiceType, dto.MaintenanceReviewMileage, dto.EstimatedTimeHours, dto.ActualTimeHours);
+            var serviceType = ValidateLineData(dto.ServiceType, dto.MaintenanceReviewMileage, dto.EstimatedTimeHours, dto.ActualTimeHours);
             var description = Clean(dto.Description)
                 ?? throw new InvalidOperationException("La descripcion del trabajo es obligatoria.");
             var assignedTechnician = Clean(order.Technician)
@@ -380,13 +421,21 @@ namespace TPV.Application.Services
             entity.ActualTimeHours = dto.ActualTimeHours;
             entity.LaborCost = dto.LaborCost;
             entity.TaxRate = dto.TaxRate;
-            entity.Payer = ValidateOption(dto.Payer, Payers, "pagador");
-            entity.AddsToCustomerTotal = dto.AddsToCustomerTotal;
-            entity.ServiceType = ValidateOption(dto.ServiceType, ServiceTypes, "tipo de servicio");
+            var rule = (await _payerRules.GetAsync(order.TenantId)).FirstOrDefault(rule => rule.ServiceType == serviceType);
+            // Editing an existing job in the same configured category keeps the payer captured at creation.
+            if (rule == null || !string.Equals(entity.ServiceType, serviceType, StringComparison.OrdinalIgnoreCase))
+            {
+                var billing = ServiceOrderBilling.Resolve(rule?.WorkPayer ?? dto.Payer,
+                    rule?.WorkAddsToCustomerTotal ?? dto.AddsToCustomerTotal);
+                entity.Payer = billing.Payer;
+                entity.AddsToCustomerTotal = billing.AddsToCustomerTotal;
+            }
+            entity.ServiceType = serviceType;
             entity.MaintenanceReviewMileage = dto.MaintenanceReviewMileage;
             entity.Status = ValidateOption(dto.Status, WorkStatuses, "estado del trabajo");
 
             await _workRepository.UpdateAsync(entity);
+            await AdvanceOrderOnWorkAsync(order, entity, userId);
 
             return new ServiceOrderWorkDto
             {
@@ -407,9 +456,15 @@ namespace TPV.Application.Services
             };
         }
 
-        public async Task<ServiceOrderWorkDto> UpdateWorkStatusAsync(int serviceOrderId, int workId, ServiceOrderWorkStatusDto dto)
+        public Task<ServiceOrderWorkDto> UpdateWorkStatusAsync(int serviceOrderId, int workId, ServiceOrderWorkStatusDto dto, string userId)
         {
-            var order = await _repository.GetByIdAsync(serviceOrderId);
+            return _transaction.ExecuteAsync(() => UpdateWorkStatusCoreAsync(serviceOrderId, workId, dto, userId));
+        }
+
+        private async Task<ServiceOrderWorkDto> UpdateWorkStatusCoreAsync(
+            int serviceOrderId, int workId, ServiceOrderWorkStatusDto dto, string userId)
+        {
+            var order = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (order == null) return null;
             EnsureOrderCanBeEdited(order);
             var entity = await _workRepository.GetByIdAsync(workId);
@@ -430,6 +485,8 @@ namespace TPV.Application.Services
             }
             await _workRepository.UpdateAsync(entity);
 
+            await AdvanceOrderOnWorkAsync(order, entity, userId);
+
             return new ServiceOrderWorkDto
             {
                 Id = entity.Id,
@@ -449,7 +506,24 @@ namespace TPV.Application.Services
             };
         }
 
-        public async Task<IEnumerable<ServiceOrderPartDto>> GetPartsByOrderAsync(int serviceOrderId)
+        private async Task AdvanceOrderOnWorkAsync(ServiceOrder order, ServiceOrderWork work, string userId)
+        {
+            if (order.Status is not ("ABIERTA" or "EN DIAGNOSTICO") || work.Status is not ("EN_PROCESO" or "REALIZADO"))
+                return;
+
+            var previousStatus = order.Status;
+            order.Status = "EN PROCESO";
+            await _repository.UpdateAsync(order);
+            await RecordStatusChangeAsync(order, previousStatus, userId, $"Inicio de trabajos (línea {work.Id})");
+        }
+
+        public async Task<IEnumerable<ServiceOrderPartDto>?> GetPartsByOrderAsync(int serviceOrderId, string userId)
+        {
+            var order = await GetOrderInAssignedBranchAsync(serviceOrderId, userId);
+            return order == null ? null : await LoadPartsAsync(serviceOrderId);
+        }
+
+        private async Task<IEnumerable<ServiceOrderPartDto>> LoadPartsAsync(int serviceOrderId)
         {
             var parts = await _partRepository.GetAsync(p => p.ServiceOrderId == serviceOrderId, includeString: "Product");
 
@@ -466,7 +540,7 @@ namespace TPV.Application.Services
                 QuantityBase = p.QuantityBase,
                 LineType = p.LineType,
                 Payer = p.Payer,
-                AddsToCustomerTotal = p.AddsToCustomerTotal,
+                AddsToCustomerTotal = ServiceOrderBilling.IsCustomerBillable(p.Payer, p.AddsToCustomerTotal),
                 ServiceType = p.ServiceType,
                 MaintenanceReviewMileage = p.MaintenanceReviewMileage,
                 Technician = p.Technician,
@@ -482,26 +556,29 @@ namespace TPV.Application.Services
 
         public async Task<ServiceOrderPartsResultDto> ConfirmPartsAsync(int serviceOrderId, ConfirmServiceOrderPartsDto dto, string userId)
         {
-            var order = await _repository.GetByIdAsync(serviceOrderId);
+            var order = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (order == null) return null;
             if (order.Status is "FINALIZADA" or "CERRADA" or "CANCELADA" or "ANULADA")
                 throw new InvalidOperationException("No se pueden registrar consumos en una orden cerrada o anulada.");
             if (!order.BranchId.HasValue)
                 throw new InvalidOperationException("La orden no tiene una sucursal asociada.");
-            if (!await _userService.IsUserInBranchAsync(userId, order.BranchId.Value))
-                throw new UnauthorizedAccessException("El usuario no tiene permiso para consumir inventario de esta sucursal.");
             if (dto.Items == null || dto.Items.Count == 0) return null;
-            foreach (var item in dto.Items)
+            var rules = await _payerRules.GetAsync(order.TenantId);
+            var items = dto.Items.Select(item =>
             {
-                ValidateLineData(item.Payer, item.ServiceType, item.MaintenanceReviewMileage, item.EstimatedTimeHours, item.ActualTimeHours);
-                ValidateOption(item.LineType, PartLineTypes, "tipo de linea");
+                var serviceType = ValidateLineData(item.ServiceType, item.MaintenanceReviewMileage, item.EstimatedTimeHours, item.ActualTimeHours);
+                var lineType = ValidateOption(item.LineType, PartLineTypes, "tipo de linea");
                 if (item.Quantity <= 0) throw new InvalidOperationException("La cantidad debe ser mayor que cero.");
-            }
+                var rule = rules.FirstOrDefault(rule => rule.ServiceType == serviceType);
+                var billing = ServiceOrderBilling.Resolve(rule?.PartPayer ?? item.Payer,
+                    rule?.PartAddsToCustomerTotal ?? item.AddsToCustomerTotal);
+                return (Item: item, ServiceType: serviceType, LineType: lineType, Billing: billing);
+            }).ToList();
 
             return await _transaction.ExecuteAsync(async () =>
             {
                 var createdParts = new List<(ServiceOrderPart Part, Product Product)>();
-                foreach (var requestItem in dto.Items)
+                foreach (var (requestItem, serviceType, lineType, billing) in items)
                 {
                     var product = (await _productRepository.GetAsync(
                         p => p.Id == requestItem.ProductId,
@@ -555,10 +632,10 @@ namespace TPV.Application.Services
                         UnitOfMeasureId = unit.Id,
                         UnitCode = unit.Code,
                         QuantityBase = baseQuantity,
-                        LineType = ValidateOption(requestItem.LineType, PartLineTypes, "tipo de linea"),
-                        Payer = ValidateOption(requestItem.Payer, Payers, "pagador"),
-                        AddsToCustomerTotal = requestItem.AddsToCustomerTotal,
-                        ServiceType = ValidateOption(requestItem.ServiceType, ServiceTypes, "tipo de servicio"),
+                        LineType = lineType,
+                        Payer = billing.Payer,
+                        AddsToCustomerTotal = billing.AddsToCustomerTotal,
+                        ServiceType = serviceType,
                         MaintenanceReviewMileage = requestItem.MaintenanceReviewMileage,
                         Technician = Clean(requestItem.Technician),
                         EstimatedTimeHours = requestItem.EstimatedTimeHours,
@@ -625,17 +702,14 @@ namespace TPV.Application.Services
 
         public async Task<ServiceOrderDto> CloseOrderAsync(int serviceOrderId, CloseServiceOrderDto dto, string userId)
         {
-            var entity = await _repository.GetByIdAsync(serviceOrderId);
+            var entity = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (entity == null) return null;
 
-            if (entity.Status == "FINALIZADA" || entity.Status == "CANCELADA" || entity.Status == "CERRADA")
-            {
-                return null;
-            }
+            EnsureOrderCanBeEdited(entity);
 
             if (!dto.AllServicesCompleted || !dto.MaterialsProcessed || !dto.NoPendingTechnicalNotes)
             {
-                return null;
+                throw new InvalidOperationException("Complete el checklist antes de cerrar la orden.");
             }
 
             if (string.IsNullOrWhiteSpace(entity.TechnicalDiagnosis))
@@ -646,7 +720,7 @@ namespace TPV.Application.Services
 
             if (dto.CloseType == "ESPECIAL" && string.IsNullOrWhiteSpace(dto.SpecialCloseSupervisorName))
             {
-                return null;
+                throw new InvalidOperationException("Indique el supervisor responsable del cierre especial.");
             }
 
             var previousStatus = entity.Status;
@@ -668,10 +742,10 @@ namespace TPV.Application.Services
 
         public async Task<ServiceOrderDto> CancelOrderAsync(int serviceOrderId, CancelServiceOrderDto dto, string userId)
         {
-            var entity = await _repository.GetByIdAsync(serviceOrderId);
+            var entity = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (entity == null) return null;
             if (entity.Status == "CERRADA") throw new InvalidOperationException("Una orden facturada no puede anularse.");
-            if (entity.Status == "CANCELADA" || entity.Status == "ANULADA") return await GetByIdAsync(entity.Id);
+            if (entity.Status == "CANCELADA" || entity.Status == "ANULADA") return await GetByIdAsync(entity.Id, userId);
 
             var reason = string.IsNullOrWhiteSpace(dto.Reason)
                 ? throw new InvalidOperationException("El motivo de anulacion es obligatorio.")
@@ -687,7 +761,7 @@ namespace TPV.Application.Services
             entity.UpdatedAt = DateTime.UtcNow;
             await _repository.UpdateAsync(entity);
             await AddStatusHistoryAsync(entity, userId, changedByName, $"Anulada desde {previousStatus}: {reason}");
-            return await GetByIdAsync(entity.Id);
+            return await GetByIdAsync(entity.Id, userId);
         }
 
         public async Task<SaleResultDto> GenerateInvoiceAsync(int serviceOrderId, GenerateInvoiceDto dto, string userId)
@@ -697,7 +771,7 @@ namespace TPV.Application.Services
 
         private async Task<SaleResultDto> GenerateInvoiceCoreAsync(int serviceOrderId, GenerateInvoiceDto dto, string userId)
         {
-            var serviceOrder = await _repository.GetByIdAsync(serviceOrderId);
+            var serviceOrder = await GetOrderInAssignedBranchAsync(serviceOrderId, userId, track: true);
             if (serviceOrder == null) throw new KeyNotFoundException($"Orden de servicio {serviceOrderId} no encontrada.");
             if (serviceOrder.Status == "CANCELADA" || serviceOrder.Status == "ANULADA")
                 throw new InvalidOperationException("Una orden cancelada no puede facturarse.");
@@ -705,8 +779,6 @@ namespace TPV.Application.Services
                 throw new InvalidOperationException("La orden debe finalizarse antes de generar la factura.");
             if (!serviceOrder.BranchId.HasValue)
                 throw new InvalidOperationException("La orden no tiene una sucursal asociada.");
-            if (!await _userService.IsUserInBranchAsync(userId, serviceOrder.BranchId.Value))
-                throw new UnauthorizedAccessException("El usuario no tiene permiso para facturar en esta sucursal.");
 
             // Check if already invoiced
             var existingSales = await _saleRepository.GetAsync(s => s.ServiceOrderId == serviceOrderId);
@@ -714,7 +786,7 @@ namespace TPV.Application.Services
             if (existingSale != null)
             {
                 // Ensure status is updated if for some reason it wasn't
-                if (serviceOrder.Status != "CERRADA")
+                if (existingSale.TotalAmount > 0 && serviceOrder.Status != "CERRADA")
                 {
                     var previousStatus = serviceOrder.Status;
                     serviceOrder.Status = "CERRADA";
@@ -723,6 +795,38 @@ namespace TPV.Application.Services
                 }
                 return await _salesService.GetSaleAsync(existingSale.Id);
             }
+
+            var parts = await _partRepository.GetAsync(
+                predicate: p => p.ServiceOrderId == serviceOrderId,
+                includeString: "Product.Brand,Product.Category,Product.Category.Parent,Product.Category.Parent.Parent");
+            var billableParts = parts
+                .Where(part => ServiceOrderBilling.IsCustomerBillable(part.Payer, part.AddsToCustomerTotal))
+                .Select(part =>
+                {
+                    var product = part.Product;
+                    var taxRate = product == null ? 0m : (product.IvaRate + product.ImpoconsumoRate) / 100m;
+                    var includesTax = product?.PriceIncludesIva == true;
+                    var taxAmount = includesTax ? part.SubTotal - part.SubTotal / (1 + taxRate) : part.SubTotal * taxRate;
+                    var subTotal = includesTax ? part.SubTotal : part.SubTotal + taxAmount;
+                    return (Part: part, TaxRate: taxRate * 100m, TaxAmount: taxAmount, SubTotal: subTotal);
+                })
+                .ToList();
+
+            var works = await _workRepository.GetAsync(w => w.ServiceOrderId == serviceOrderId);
+            var billableLabor = works
+                .Where(w => w.LaborCost > 0 && ServiceOrderBilling.IsCustomerBillable(w.Payer, w.AddsToCustomerTotal))
+                .GroupBy(w => w.TaxRate)
+                .Select(group =>
+                {
+                    var laborBase = group.Sum(w => w.LaborCost);
+                    var taxAmount = decimal.Round(laborBase * group.Key / 100m, 2);
+                    return (LaborBase: laborBase, TaxRate: group.Key, TaxAmount: taxAmount, SubTotal: laborBase + taxAmount);
+                })
+                .ToList();
+
+            var totalSaleAmount = billableParts.Sum(line => line.SubTotal) + billableLabor.Sum(line => line.SubTotal);
+            if (decimal.Round(totalSaleAmount, 2, MidpointRounding.AwayFromZero) <= 0)
+                throw new InvalidOperationException("La orden no tiene líneas con importe cobrable al cliente.");
 
             // Find Labor Product
             var laborProduct = (await _productRepository.GetAsync(
@@ -758,12 +862,6 @@ namespace TPV.Application.Services
                 await _productRepository.AddAsync(laborProduct);
             }
 
-            var parts = await _partRepository.GetAsync(
-                predicate: p => p.ServiceOrderId == serviceOrderId,
-                includeString: "Product.Brand,Product.Category,Product.Category.Parent,Product.Category.Parent.Parent");
-            var works = await _workRepository.GetAsync(w => w.ServiceOrderId == serviceOrderId);
-            var billableLaborCost = works.Where(w => w.AddsToCustomerTotal).Sum(w => w.LaborCost);
-
             var branchId = serviceOrder.BranchId.Value;
 
             // Create Sale
@@ -781,37 +879,9 @@ namespace TPV.Application.Services
 
             await _saleRepository.AddAsync(sale);
 
-            decimal totalSaleAmount = 0;
-
             // Add Sale Details (Parts)
-            foreach (var part in parts)
+            foreach (var (part, taxRate, taxAmount, subTotal) in billableParts)
             {
-                if (!part.AddsToCustomerTotal) continue;
-                // Calculate Taxes for Part
-                decimal taxRate = 0;
-                decimal taxAmount = 0;
-                decimal subTotal = part.SubTotal;
-
-                if (part.Product != null)
-                {
-                    taxRate = (part.Product.IvaRate + part.Product.ImpoconsumoRate) / 100m;
-                    
-                    if (part.Product.PriceIncludesIva)
-                    {
-                        // Back-calculate base
-                        decimal baseAmount = subTotal / (1 + taxRate);
-                        taxAmount = subTotal - baseAmount;
-                        // SubTotal in SaleDetail is typically the total line amount in this system?
-                        // Let's check SaleDetail definition. It says "SubTotal // Base + Impuestos (Total línea)" in comments.
-                    }
-                    else
-                    {
-                        // Add tax on top
-                        taxAmount = subTotal * taxRate;
-                        subTotal = subTotal + taxAmount; // Total line
-                    }
-                }
-
                 var stock = (await _stockRepository.GetAsync(s => s.ProductId == part.ProductId && s.BranchId == branchId)).FirstOrDefault();
                 var totalCost = (stock?.Cost ?? 0m) * part.QuantityBase;
                 var detail = new SaleDetail
@@ -824,7 +894,7 @@ namespace TPV.Application.Services
                     QuantityBase = part.QuantityBase,
                     UnitPrice = part.UnitPrice,
                     DiscountAmount = part.DiscountAmount,
-                    TaxRate = taxRate * 100, // Store as percentage
+                    TaxRate = taxRate,
                     TaxAmount = taxAmount,
                     SubTotal = subTotal,
                     UnitCost = part.Quantity > 0 ? totalCost / part.Quantity : 0m,
@@ -834,20 +904,12 @@ namespace TPV.Application.Services
                     AccountingClassification = BuildSaleClassification(part.Product?.Category, part.LineType)
                 };
                 await _saleDetailRepository.AddAsync(detail);
-                totalSaleAmount += subTotal;
             }
 
             // Preserve the configured tax for each service, even when a work order
             // combines services taxed at different rates.
-            foreach (var laborGroup in works
-                .Where(w => w.AddsToCustomerTotal && w.LaborCost > 0)
-                .GroupBy(w => w.TaxRate))
+            foreach (var (laborBase, taxRate, taxAmount, laborTotal) in billableLabor)
             {
-                var laborBase = laborGroup.Sum(w => w.LaborCost);
-                var taxRate = laborGroup.Key;
-                var taxAmount = decimal.Round(laborBase * taxRate / 100m, 2);
-                var laborTotal = laborBase + taxAmount;
-
                 var laborDetail = new SaleDetail
                 {
                     SaleId = sale.Id,
@@ -863,7 +925,6 @@ namespace TPV.Application.Services
                     AccountingClassification = "TALLER / MANO_DE_OBRA"
                 };
                 await _saleDetailRepository.AddAsync(laborDetail);
-                totalSaleAmount += laborTotal;
             }
 
             // Update Sale Total
@@ -873,7 +934,7 @@ namespace TPV.Application.Services
             // Update Service Order
             var statusBeforeInvoice = serviceOrder.Status;
             serviceOrder.Status = "CERRADA";
-            serviceOrder.LaborCost = billableLaborCost;
+            serviceOrder.LaborCost = billableLabor.Sum(line => line.LaborBase);
             // serviceOrder.Sale = sale; // Not needed, relation is set via ServiceOrderId on Sale
             
             await _repository.UpdateAsync(serviceOrder);
@@ -984,16 +1045,16 @@ namespace TPV.Application.Services
             });
         }
 
-        private static void ValidateLineData(string payer, string serviceType, int? reviewMileage, decimal? estimatedHours, decimal? actualHours)
+        private static string ValidateLineData(string serviceType, int? reviewMileage, decimal? estimatedHours, decimal? actualHours)
         {
-            ValidateOption(payer, Payers, "pagador");
-            var normalizedServiceType = ValidateOption(serviceType, ServiceTypes, "tipo de servicio");
+            var normalizedServiceType = ServiceOrderBilling.NormalizeServiceType(serviceType);
             if (normalizedServiceType == "PREVENTIVO" && !reviewMileage.HasValue)
                 throw new InvalidOperationException("La revision asociada es obligatoria para mantenimiento preventivo.");
             if (reviewMileage.HasValue && reviewMileage.Value <= 0)
                 throw new InvalidOperationException("La revision asociada debe ser mayor a cero.");
             if ((estimatedHours.HasValue && estimatedHours.Value < 0) || (actualHours.HasValue && actualHours.Value < 0))
                 throw new InvalidOperationException("Los tiempos estimado y real no pueden ser negativos.");
+            return normalizedServiceType;
         }
 
         private static void ValidateTaxRate(decimal taxRate)
@@ -1015,9 +1076,6 @@ namespace TPV.Application.Services
                 throw new InvalidOperationException($"El {fieldName} no pertenece a la lista permitida.");
             return normalized;
         }
-
-        private static string GenerateOrderNumber(int branchId, DateTime intakeDateTime) =>
-            $"OT-{intakeDateTime:yyyyMMddHHmmss}-{branchId}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
         private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

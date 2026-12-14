@@ -1,6 +1,7 @@
 # MANUAL DEL USUARIO FINAL DE KASSA
 
-**Versión 1.0 · Agosto de 2026**  
+**Actualizado el 14 de diciembre de 2026**
+
 **Alcance:** operación comercial, inventario y posventa.
 
 > Las capturas provienen del ambiente productivo y fueron anonimizadas. Los nombres de campos y botones se presentan en mayúsculas para coincidir con la interfaz.
@@ -47,9 +48,15 @@ Antes de operar cree categorías, marcas/modelos, productos, clientes y proveedo
 
 ### CLIENTES Y PROVEEDORES
 
-Evite duplicados por identificación. En proveedores seleccione TERCERO u OFICIAL; cuando sea oficial, asigne la marca correspondiente.
+1. En CLIENTES, seleccione el código de identificación y registre el número. Para NIT, guarde el DV en su propio campo.
+2. Complete nombres y apellidos por separado o la razón social. Seleccione departamento y municipio por nombre y código DANE. En el generador elija URBANA para nomenclatura y barrio, o RURAL para corregimiento, vereda y finca. Revise la vista previa, pulse USAR DIRECCIÓN y guarde.
+3. En PROVEEDORES, seleccione TERCERO u OFICIAL y asigne la marca al proveedor oficial.
 
 ![Cliente](assets/19b_nuevo_cliente.png)
+
+![NIT, DV y municipio](assets/19c_nit_cliente.png)
+
+![Dirección rural](assets/19d_direccion_rural.png)
 
 ![Proveedor](assets/20b_nuevo_proveedor.png)
 
@@ -144,18 +151,22 @@ Configure una agenda, servicios y horarios. Comparta el enlace público autoriza
 
 ## 8. VEHÍCULOS Y ÓRDENES DE SERVICIO
 
-El VIN o chasis de 17 caracteres es el identificador principal. Abra TALLER > EXPEDIENTES para gestionar todo el proceso sin cambiar de pantalla. A la izquierda se buscan y seleccionan órdenes; a la derecha permanecen disponibles las pestañas INGRESO, DIAGNÓSTICO, TRABAJOS Y REPUESTOS, y CIERRE Y FACTURA.
+El VIN o chasis de 17 caracteres es el identificador principal. Abra TALLER > EXPEDIENTES para gestionar las órdenes de su punto asignado. Seleccione la orden a la izquierda y utilice las pestañas INGRESO, DIAGNÓSTICO, TRABAJOS Y REPUESTOS y CIERRE Y FACTURA.
 
 ### CREAR Y COMPLETAR UN EXPEDIENTE
 
-1. Seleccione NUEVO INGRESO. Verifique primero la fecha y hora, seleccione el cliente y asigne un técnico activo de la sucursal. Después registre vehículo, kilometraje, tipo, origen, estado visual, fotografías y firma del cliente. La entrega prometida es opcional y puede dejarse vacía. Al guardar, la orden se abre en el mismo expediente.
+1. Seleccione NUEVO INGRESO. Verifique fecha y hora, seleccione el cliente y asigne un técnico activo de su punto. Registre VIN de 17 caracteres sin I, O ni Q, motor alfanumérico, marca, modelo, año, kilometraje, tipo, origen, estado visual, fotografías y firma del cliente. Use un kilometraje igual o mayor al último del vehículo. La placa se puede omitir a 0 km o cuando el VIN ya tiene placa registrada. La fecha prometida es opcional. La nueva orden recibe un consecutivo por punto y año de ingreso, como P7-2026-000001.
 2. En DIAGNÓSTICO registre el problema informado, la conclusión técnica y la aprobación del cliente. El sistema conserva fecha y responsable.
-3. En TRABAJOS Y REPUESTOS busque un servicio del catálogo. El técnico se hereda del ingreso. Revise el precio fijo, el IVA y el tiempo estimado. Puede ingresar tiempos en horas con hasta dos decimales, por ejemplo 0,33. Defina pagador y tipo de servicio. Para mantenimiento preventivo registre el kilometraje de revisión. Tras agregar el trabajo, el formulario vuelve a sus valores iniciales. Al marcarlo como REALIZADO, registre sus horas reales con hasta dos decimales.
-4. En la misma pestaña, busque los repuestos e insumos, indique cantidad, tipo y pagador, y confirme el consumo. Esta confirmación descuenta inventario y vincula el movimiento a la orden; todavía no genera factura.
+3. En TRABAJOS Y REPUESTOS, busque un servicio, revise el precio, el IVA y el tiempo estimado y seleccione el tipo de servicio. Kassa aplica la regla de pagador de su empresa cuando existe. Pulse INICIAR cuando empiece el trabajo. El primer inicio cambia la orden a EN PROCESO y deja el responsable y la hora en el historial. Pulse FINALIZAR y registre las horas reales con hasta dos decimales.
+4. En la misma pestaña, busque los repuestos e insumos e indique cantidad, tipo de línea y tipo de servicio. Revise el pagador y confirme el consumo. Kassa descuenta inventario y vincula el movimiento a la orden.
 5. En CIERRE Y FACTURA revise el diagnóstico, los trabajos, impuestos, repuestos y total estimado. Complete el checklist, registre el usuario que recibe y finalice la orden.
 6. Seleccione el medio de pago y genere la factura. El sistema factura una sola vez los trabajos y repuestos cobrables y deja la orden CERRADA.
 
 Las órdenes finalizadas, cerradas o anuladas quedan en modo consulta. La trazabilidad al final del expediente muestra cada cambio de estado, fecha, responsable y nota.
+
+Con un usuario administrador, abra REGLAS DE PAGADOR en EXPEDIENTES. Elija el tipo de servicio, asigne el pagador para mano de obra y para repuestos e insumos y pulse GUARDAR REGLA. Use SUMA A LA FACTURA DEL CLIENTE solo para cargos a su nombre. Las líneas a cargo de fábrica o internas quedan fuera de la factura.
+
+![Reglas de pagador](assets/12a_reglas_pagador.png)
 
 ![Pestaña de ingreso](assets/10_ingreso_vehiculos.png)
 
@@ -186,7 +197,9 @@ Registre referencia, sucursal, cliente, ejecutor, VIN, motor, placa, marca, mode
 
 ## 11. REPORTES
 
-Seleccione el reporte, rango de fechas y filtros. Genere y revise ventas por sucursal, margen por producto, cotizaciones o historial de búsqueda.
+Seleccione el reporte, rango de fechas y filtros. Genere y revise los resultados.
+
+Para TALLER OPERATIVO, seleccione período y fecha de corte y use los filtros de punto, marca, modelo, técnico y tipo de orden. Pulse GENERAR para revisar entradas, órdenes abiertas y vencidas, antigüedad, puntualidad y estadía. Use DESCARGAR EXCEL para guardar el mismo resultado en las hojas Resumen y Órdenes. El informe usa la hora de Colombia e identifica inconsistencias en las fechas. Los tickets netos siguen pendientes.
 
 ![Reportes](assets/32_reportes.png)
 

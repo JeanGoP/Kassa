@@ -40,6 +40,7 @@ namespace TPV.Infrastructure.Persistence
         public DbSet<Customer> Customers { get; set; }
         public DbSet<CustomerAdvanceMovement> CustomerAdvanceMovements { get; set; }
         public DbSet<ServiceOrder> ServiceOrders { get; set; }
+        public DbSet<ServiceOrderPayerRule> ServiceOrderPayerRules { get; set; }
         public DbSet<ServiceOrderWork> ServiceOrderWorks { get; set; }
         public DbSet<ServiceOrderPart> ServiceOrderParts { get; set; }
         public DbSet<ServiceOrderStatusHistory> ServiceOrderStatusHistories { get; set; }
@@ -958,6 +959,15 @@ namespace TPV.Infrastructure.Persistence
             builder.Entity<CashSession>()
                 .Property(c => c.Difference)
                 .HasColumnType("decimal(18,2)");
+
+            builder.Entity<ServiceOrderPayerRule>(rule =>
+            {
+                rule.HasIndex(item => new { item.TenantId, item.ServiceType }).IsUnique();
+                rule.Property(item => item.ServiceType).HasMaxLength(30);
+                rule.Property(item => item.WorkPayer).HasMaxLength(20);
+                rule.Property(item => item.PartPayer).HasMaxLength(20);
+                rule.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId).OnDelete(DeleteBehavior.Restrict);
+            });
 
             builder.Entity<ServiceOrder>()
                 .Property(so => so.Mileage)

@@ -469,8 +469,9 @@ const VehicleIntake = ({ embedded = false, onOrderCreated }: VehicleIntakeProps)
         
         const intakeData = {
             ...formData,
-            chassisNumber: formData.chassisNumber.toUpperCase(),
-            engineNumber: formData.engineNumber || null,
+            chassisNumber: formData.chassisNumber.trim().toUpperCase(),
+            engineNumber: formData.engineNumber.trim(),
+            plate: formData.plate.trim() || null,
             brandId: formData.brandId ? Number(formData.brandId) : null,
             vehicleModelId: formData.vehicleModelId ? Number(formData.vehicleModelId) : null,
             year: Number(formData.year),
@@ -1227,6 +1228,8 @@ const VehicleIntake = ({ embedded = false, onOrderCreated }: VehicleIntakeProps)
                             name="chassisNumber"
                             minLength={17}
                             maxLength={17}
+                            pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}"
+                            title="17 caracteres alfanuméricos, sin I, O ni Q"
                             value={formData.chassisNumber}
                             onChange={handleChange}
                             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none font-mono"
@@ -1234,13 +1237,14 @@ const VehicleIntake = ({ embedded = false, onOrderCreated }: VehicleIntakeProps)
                         />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Número de motor</label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Número completo de motor</label>
                         <input
                             type="text"
                             name="engineNumber"
                             value={formData.engineNumber}
                             onChange={handleChange}
                             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+                            required
                         />
                     </div>
                     <div>
@@ -1251,7 +1255,7 @@ const VehicleIntake = ({ embedded = false, onOrderCreated }: VehicleIntakeProps)
                             value={formData.plate}
                             onChange={handleChange}
                             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
-                            required
+                            title="Puede omitirse en un vehículo de 0 km o cuando ya figure en la ficha"
                         />
                         {activeWarranties.length > 0 && (
                             <div className="mt-2 space-y-2">
@@ -1332,6 +1336,8 @@ const VehicleIntake = ({ embedded = false, onOrderCreated }: VehicleIntakeProps)
                             name="year"
                             value={formData.year || ''}
                             onChange={handleChange}
+                            min={1900}
+                            max={new Date().getFullYear() + 2}
                             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
                             required
                         />
@@ -1346,6 +1352,7 @@ const VehicleIntake = ({ embedded = false, onOrderCreated }: VehicleIntakeProps)
                             name="mileage"
                             value={formData.mileage || ''}
                             onChange={handleChange}
+                            min={0}
                             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
                             required
                         />

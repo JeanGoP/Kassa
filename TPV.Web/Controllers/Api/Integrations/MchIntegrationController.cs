@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using TPV.Application.Services;
 using TPV.Domain.Common;
 using TPV.Domain.Entities;
 using TPV.Infrastructure.Persistence;
@@ -1018,9 +1019,9 @@ namespace TPV.Web.Controllers.Api.Integrations
                         .Sum(w => decimal.Round(w.LaborCost * w.TaxRate / 100m, 2)),
                     PartsTotal = parts.Where(p => p.ServiceOrderId == o.Id && p.LineType == "REPUESTO").Sum(p => p.SubTotal),
                     ConsumablesTotal = parts.Where(p => p.ServiceOrderId == o.Id && p.LineType == "INSUMO").Sum(p => p.SubTotal),
-                    CustomerInvoiceTotal = works.Where(w => w.ServiceOrderId == o.Id && w.AddsToCustomerTotal)
+                    CustomerInvoiceTotal = works.Where(w => w.ServiceOrderId == o.Id && ServiceOrderBilling.IsCustomerBillable(w.Payer, w.AddsToCustomerTotal))
                             .Sum(w => w.LaborCost + decimal.Round(w.LaborCost * w.TaxRate / 100m, 2))
-                        + parts.Where(p => p.ServiceOrderId == o.Id && p.AddsToCustomerTotal).Sum(p => p.SubTotal),
+                        + parts.Where(p => p.ServiceOrderId == o.Id && ServiceOrderBilling.IsCustomerBillable(p.Payer, p.AddsToCustomerTotal)).Sum(p => p.SubTotal),
                     InvoiceNumber = o.Sale?.InvoiceNumber,
                     InvoiceDate = o.Sale?.Date,
                     CreatedAt = o.CreatedAt,

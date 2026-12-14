@@ -62,6 +62,7 @@ namespace TPV.Infrastructure
             services.AddScoped<ICurrentTenantService, CurrentTenantService>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IApplicationTransaction, ApplicationTransaction>();
+            services.AddScoped<IServiceOrderNumberGenerator, ServiceOrderNumberGenerator>();
 
             services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using TPV.Application.DTOs;
 using TPV.Application.Interfaces;
@@ -21,7 +22,9 @@ namespace TPV.Web.Controllers.Api
         [HttpGet]
         public async Task<ActionResult<WorkshopDashboardDto>> GetDashboardData()
         {
-            var data = await _dashboardService.GetDashboardDataAsync();
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var data = await _dashboardService.GetDashboardDataAsync(userId);
             return Ok(data);
         }
     }

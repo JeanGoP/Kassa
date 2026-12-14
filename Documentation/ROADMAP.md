@@ -16,6 +16,33 @@ Este roadmap se ejecuta en orden. Un punto se marca como terminado cuando incluy
 
 Roadmap MCH Posventa v6: **9 de 9 puntos terminados**.
 
+## Requerimientos de posventa del PDF de 21 páginas
+
+El PDF «Kassa Requerimientos Posventa Jean» amplía el alcance. Los identificadores siguen sus secciones A, B, C y D. El estado de esta tabla describe cobertura funcional, con verificación y publicación sujetas al estado de cada entrega.
+
+| Requisito | Cobertura actual y trabajo pendiente |
+| --- | --- |
+| A1, A5 | El taller admite centésimas de hora. Traslados y kardex usan la unidad real del movimiento, incluido mL. |
+| A2, A3, A6 | Reglas por empresa y tipo para pagador de mano de obra y materiales, formulario reiniciado y guardado de departamento, ciudad, dirección, nombres, apellidos, código de documento y DV calculado. Las reglas deben configurarse con la política de cada empresa. |
+| A4 | El inicio de trabajos lleva la orden a EN PROCESO y queda en el historial. Faltan espera con motivo, cierre operativo automático y entrega por firma. El enlace y las aprobaciones corresponden a D1 y D6. |
+| B1, B2 | Ingreso con VIN estricto, año, kilometraje, motor requerido y control de duplicados dentro de la empresa. La placa puede omitirse a 0 km o reutilizarse desde el VIN registrado. Faltan motor configurable por marca y modelo, registro de motos sin matrícula con kilometraje y corrección auditada de kilometraje. |
+| B3, B4, B5 | El editor de clientes dispone de dirección urbana y rural y del catálogo local DIVIPOLA con códigos DANE. Faltan centro de costo y tipo de taller de cada punto, y año, cilindrada, alimentación y alias en modelos. |
+| B6, B7, B8 | Faltan código y aplicación por modelo y revisión del catálogo de servicios, técnico validado por línea, consumo de plan o adicional y cálculo de repuestos procesados. |
+| B9, B10 | La recepción ya guarda firma gráfica. Faltan identidad y firma de entrega, firma de personal, soporte de aprobaciones y traslados con varias líneas y etapas de solicitud, envío y recepción. |
+| B11, B12, B13 | Las nuevas OT reciben un consecutivo por punto y año del ingreso en Colombia. Los números históricos se conservan. Ya existen anticipos de cliente y facturas originadas en cotización. Faltan pago mixto y anticipos en facturación de taller, precio oficial bloqueado y tratamiento de faltantes y mano de obra en cotización. |
+| C1, C2 | El expediente limita lecturas y cambios al punto asignado y exige permiso de taller. Faltan solicitudes de traslado, registro de consentimiento y protección de cédula, y cronómetro por técnico con pausas, turnos y ausencias. |
+| C3, C4 | Faltan plan de revisiones vigente por modelo, siguiente parada, control por VIN y recordatorios. Garantías ya tienen reclamo, historia y factura agrupada. Faltan catálogos administrables, fecha de venta verificable, y pagos parciales. |
+| C5, C6, C7 | Cotización ya se puede convertir en venta. Faltan tratamiento del faltante, pedido con anticipo o garantía y conversión a OT. Faltan vínculo y causa de retrabajo, origen de la moto y vendedor real separado del cajero. |
+| C8, C9, C10 | Faltan órdenes al proveedor con tránsito, campañas y boletines en el historial por VIN, y completar los 18 informes del PDF. |
+| C11, C12 | Faltan las reglas de comisiones por cargo, liquidación y fórmula de pedido sugerido por referencia y bodega. El PDF asigna a Jean la definición del método de pedido. |
+| C13, C14 | La API MCH v1 ya ofrece lectura e incremental. Faltan publicación versionada de catálogos con IDs globales, autoridad del maestro, alcances independientes por consumidor y sincronización incremental estable de hijos. |
+| D1, D2, D3 | Faltan WhatsApp oficial, soporte de aprobación y PDF de OT con ambas firmas según diseño acordado. La facturación al cliente excluye líneas de fábrica e internas. Falta liquidación de fábrica por período con tarifa vigente. |
+| D4, D5, D6, D7 | Existe vínculo cotización–factura. Faltan conversión a OT o pedido, cita sugerida con capacidad real, enlace privado de seguimiento y aprobaciones, y línea de tiempo completa por VIN. |
+| D8, D9, D10 | Existen composiciones y relaciones de artículos. Faltan versiones de kits por parada, carga desde Excel, bandeja de sustitutos y reglas de garantía, y kit comercial con disponibilidad y facturación de componentes. |
+| D11, D12, D13 | Faltan integración CRM para alistamientos, auditoría y autorización del cliente con sincronización a cartera, y conciliación de pedido, recepción y factura electrónica con el ERP. CRM, ERP y cartera son sistemas externos a Kassa. |
+
+El informe **6.1 Taller operativo** incluye entradas, antigüedad, vencimientos, puntualidad y estadía con exportación Excel. Quedan tickets netos de IVA y devoluciones. Las líneas históricas carecen de una relación completa entre repuesto, impuesto y ajuste de venta. De 6.2 a 6.18 faltan indicadores o informes completos. Los datos de horas, revisiones, garantías, pedidos, comisiones y gastos deben estar disponibles antes de publicar sus fórmulas.
+
 ## Prioridad Alta
 
 - Cerrar brechas de cumplimiento frente a `Documentation/MCH_COMPLIANCE_MATRIX.md`.

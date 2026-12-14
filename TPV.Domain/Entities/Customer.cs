@@ -13,6 +13,7 @@ namespace TPV.Domain.Entities
         public string? Address { get; set; }
         public string? IdentificationType { get; set; }
         public string? TaxId { get; set; } // DNI, RUT, CUIT
+        public int? TaxVerificationDigit { get; set; }
 
         public string? Department { get; set; }
         public string? City { get; set; }

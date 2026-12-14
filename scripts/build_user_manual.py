@@ -247,7 +247,7 @@ def build_docx() -> None:
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     subtitle = doc.add_paragraph("Operación comercial, inventario y posventa", style="Subtitle")
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    version = doc.add_paragraph("Versión 1.0 · Agosto de 2026")
+    version = doc.add_paragraph("Actualizado el 14 de diciembre de 2026")
     version.alignment = WD_ALIGN_PARAGRAPH.CENTER
     version.paragraph_format.space_before = Pt(22)
     add_note(doc, "Alcance", "Guía de uso para administradores, cajeros, asesores, personal de inventario y equipo de taller. Las capturas provienen del ambiente productivo y fueron anonimizadas.")
@@ -354,10 +354,14 @@ def build_docx() -> None:
     add_procedure(doc, "Crear un cliente", [
         "Abra CATÁLOGOS > CLIENTES y seleccione NUEVO CLIENTE.",
         "Elija NATURAL o JURÍDICA.",
-        "Registre tipo y número de identificación; complete nombres o razón social.",
-        "Complete departamento, ciudad, teléfono, dirección y correo.",
+        "Seleccione el código de identificación. Para NIT, capture el número y el DV en sus campos respectivos.",
+        "Para persona natural, complete nombres y apellidos por separado. Para jurídica, registre la razón social.",
+        "Seleccione departamento y municipio. El selector muestra el código DANE junto al nombre.",
+        "En el generador elija URBANA para nomenclatura y barrio, o RURAL para corregimiento, vereda y finca. Revise la vista previa y pulse USAR DIRECCIÓN.",
         "Guarde y confirme que no exista otro cliente con la misma identificación.",
-    ])
+    ], "Si edita un cliente y conserva su dirección, el sistema mantiene el texto guardado.")
+    add_figure(doc, "19c_nit_cliente.png", "NIT, DV y código DANE del municipio.", width=3.75)
+    add_figure(doc, "19d_direccion_rural.png", "Generador de dirección rural.", width=5.10)
     add_figure(doc, "20b_nuevo_proveedor.png", "Figura 11. Registro de proveedor oficial o tercero.")
     add_procedure(doc, "Crear un proveedor", [
         "Abra CATÁLOGOS > PROVEEDORES y seleccione NUEVO PROVEEDOR.",
@@ -512,18 +516,20 @@ def build_docx() -> None:
     add_procedure(doc, "Controlar el trabajo del taller", [
         "Abra TALLER > CONTROL DE TALLER.",
         "Revise órdenes por estado, carga de técnicos, entregas pendientes y alertas.",
-        "Abra EXPEDIENTE DE TALLER, seleccione la orden y use sus pestañas INGRESO, DIAGNÓSTICO, TRABAJOS Y REPUESTOS o CIERRE Y FACTURA.",
+        "Abra EXPEDIENTES, seleccione una orden de su punto asignado y use las pestañas INGRESO, DIAGNÓSTICO, TRABAJOS Y REPUESTOS o CIERRE Y FACTURA.",
         "Priorice órdenes vencidas o con fecha prometida próxima.",
     ])
     add_figure(doc, "10_ingreso_vehiculos.png", "Figura 26. Pestaña de ingreso del expediente.")
     add_procedure(doc, "Etapa 1: recibir el vehículo", [
         "Abra EXPEDIENTE DE TALLER y seleccione NUEVO INGRESO.",
         "Verifique primero la fecha y hora de ingreso, busque o registre el cliente y asigne un técnico activo de la sucursal.",
-        "Registre el vehículo y confirme VIN, placa, motor, marca, modelo y año.",
+        "Confirme año, marca y modelo. Ingrese el VIN de 17 caracteres sin I, O ni Q y el número de motor alfanumérico.",
+        "Use un kilometraje igual o mayor al último registrado. Si la moto tiene 0 km, puede dejar la placa vacía. Cuando el VIN ya tiene placa registrada, el ingreso puede reutilizarla.",
         "Registre TIPO DE ORDEN, ORIGEN y kilometraje. La fecha de entrega prometida es opcional y puede dejarse vacía.",
         "Documente el estado visual y adjunte fotografías de recepción.",
         "Registre observaciones y obtenga la firma del cliente.",
         "Guarde la orden. El expediente se abrirá en la misma pantalla para continuar.",
+        "Tome el consecutivo de la nueva orden. P7-2026-000001 identifica el punto 7, el año de ingreso en Colombia y la primera orden de ese punto en ese año.",
     ])
     add_figure(doc, "11_diagnostico.png", "Figura 27. Pestaña de diagnóstico del expediente.")
     add_procedure(doc, "Etapa 2: diagnosticar", [
@@ -537,14 +543,16 @@ def build_docx() -> None:
         "En el mismo expediente, abra TRABAJOS Y REPUESTOS.",
         "Busque y agregue los servicios aprobados desde el catálogo.",
         "Compruebe el técnico heredado del ingreso y revise el tiempo, el precio fijo y el IVA del catálogo. Si ajusta el tiempo estimado, use horas con hasta dos decimales, por ejemplo 0,33.",
-        "Seleccione el pagador, el tipo de servicio y si la línea suma a la factura. Tras guardar, el formulario recupera sus valores iniciales para el próximo trabajo.",
-        "Al marcar el trabajo como REALIZADO, registre el tiempo real en horas con hasta dos decimales.",
+        "Seleccione el tipo de servicio. Si la empresa tiene una regla, Kassa muestra el pagador y si la línea suma a la factura. Si falta una regla, elija los valores de la línea.",
+        "Guarde el trabajo. El formulario recupera sus valores iniciales para el próximo registro.",
+        "En la fila del trabajo pulse INICIAR. El primer inicio deja la orden EN PROCESO y registra el responsable y la hora.",
+        "Pulse FINALIZAR en la línea y registre las horas reales con hasta dos decimales.",
     ])
     add_figure(doc, "13_repuestos_insumos.png", "Figura 29. Sección de repuestos e insumos dentro de trabajos.")
     add_procedure(doc, "Etapa 4: cargar repuestos e insumos", [
         "Permanezca en TRABAJOS Y REPUESTOS y ubique la sección de artículos.",
         "Busque cada artículo y confirme su existencia disponible.",
-        "Registre cantidad, tipo de línea y responsable de pago.",
+        "Indique cantidad, tipo de línea y tipo de servicio. Revise el pagador de la regla o elíjalo si ese tipo carece de regla.",
         "Confirme el consumo. El sistema descuenta inventario y lo vincula a la orden sin generar todavía la factura.",
     ])
     add_figure(doc, "14_cierre_entrega.png", "Figura 30. Pestaña de cierre, entrega y factura.")
@@ -555,6 +563,12 @@ def build_docx() -> None:
         "Finalice la orden, seleccione el medio de pago y genere la factura una sola vez.",
         "Compruebe que la orden quede CERRADA y revise la trazabilidad.",
     ], "Una orden anulada debe conservar fecha, motivo y usuario responsable. No elimine el historial operativo.")
+    add_figure(doc, "12a_reglas_pagador.png", "Reglas de pagador para mano de obra y repuestos.")
+    add_procedure(doc, "Configurar reglas de pagador", [
+        "Con un usuario administrador, abra TALLER > EXPEDIENTES y despliegue REGLAS DE PAGADOR.",
+        "Seleccione el tipo de servicio. Asigne el pagador de la mano de obra y el de los repuestos e insumos.",
+        "Active SUMA A LA FACTURA DEL CLIENTE cuando el pagador sea CLIENTE y corresponda cobrárselo. Pulse GUARDAR REGLA.",
+    ], "Kassa aplica la regla a los nuevos registros del tipo elegido. Las líneas a cargo de fábrica o internas quedan fuera de la factura del cliente.")
 
     add_section_break(doc, "9. Órdenes de alistamiento", "El alistamiento documenta la preparación del vehículo, sus hallazgos y los consumos realizados antes de la entrega o apertura de garantía.")
     add_figure(doc, "08_alistamientos.png", "Figura 31. Orden de alistamiento.")
@@ -591,14 +605,17 @@ def build_docx() -> None:
     ])
 
     add_section_break(doc, "11. Reportes", "Los reportes permiten revisar la operación por fechas, sucursales, productos y cotizaciones.")
-    add_figure(doc, "32_reportes.png", "Figura 34. Centro de reportes.")
+    add_figure(doc, "32_reportes.png", "Figura 34. Taller operativo en el centro de reportes.", width=5.45)
     add_procedure(doc, "Generar un reporte", [
-        "Abra REPORTES.",
-        "Seleccione VENTAS POR SUCURSAL, MARGEN POR PRODUCTO, COTIZACIONES EMITIDAS o HISTORIAL DE BÚSQUEDA.",
-        "Defina fecha inicial, fecha final y los filtros específicos.",
-        "Seleccione GENERAR.",
-        "Revise los totales y exporte o imprima cuando la opción esté disponible.",
-    ], "Restrinja las fechas para mejorar la velocidad y facilitar la revisión de resultados.")
+        "Abra REPORTES y seleccione el reporte de la operación que quiere revisar.",
+        "Seleccione fechas y filtros, pulse GENERAR y consulte los totales. Exporte o imprima cuando la opción esté disponible.",
+    ])
+    add_procedure(doc, "Consultar el taller operativo", [
+        "Abra REPORTES y seleccione TALLER OPERATIVO.",
+        "Seleccione el período y la fecha de corte. Ajuste los filtros de punto, marca, modelo, técnico o tipo de orden que necesite.",
+        "Pulse GENERAR. Revise entradas, órdenes abiertas y vencidas, antigüedad, puntualidad y estadía.",
+        "Pulse DESCARGAR EXCEL para guardar los resultados en las hojas Resumen y Órdenes.",
+    ], "Las fechas se muestran en hora de Colombia. El informe señala inconsistencias de fechas y deja pendientes los tickets netos.")
 
     add_section_break(doc, "12. Controles diarios y solución de problemas", "Estas listas ayudan a mantener la calidad de los datos y resolver los incidentes más comunes sin alterar la trazabilidad.")
     add_title(doc, "Inicio de jornada", 2)
@@ -662,7 +679,8 @@ def build_docx() -> None:
 def build_markdown() -> None:
     md = f"""# MANUAL DEL USUARIO FINAL DE KASSA
 
-**Versión 1.0 · Agosto de 2026**  
+**Actualizado el 14 de diciembre de 2026**
+
 **Alcance:** operación comercial, inventario y posventa.
 
 > Las capturas provienen del ambiente productivo y fueron anonimizadas. Los nombres de campos y botones se presentan en mayúsculas para coincidir con la interfaz.
@@ -709,9 +727,15 @@ Antes de operar cree categorías, marcas/modelos, productos, clientes y proveedo
 
 ### CLIENTES Y PROVEEDORES
 
-Evite duplicados por identificación. En proveedores seleccione TERCERO u OFICIAL; cuando sea oficial, asigne la marca correspondiente.
+1. En CLIENTES, seleccione el código de identificación y registre el número. Para NIT, guarde el DV en su propio campo.
+2. Complete nombres y apellidos por separado o la razón social. Seleccione departamento y municipio por nombre y código DANE. En el generador elija URBANA para nomenclatura y barrio, o RURAL para corregimiento, vereda y finca. Revise la vista previa, pulse USAR DIRECCIÓN y guarde.
+3. En PROVEEDORES, seleccione TERCERO u OFICIAL y asigne la marca al proveedor oficial.
 
 ![Cliente](assets/19b_nuevo_cliente.png)
+
+![NIT, DV y municipio](assets/19c_nit_cliente.png)
+
+![Dirección rural](assets/19d_direccion_rural.png)
 
 ![Proveedor](assets/20b_nuevo_proveedor.png)
 
@@ -806,18 +830,22 @@ Configure una agenda, servicios y horarios. Comparta el enlace público autoriza
 
 ## 8. VEHÍCULOS Y ÓRDENES DE SERVICIO
 
-El VIN o chasis de 17 caracteres es el identificador principal. Abra TALLER > EXPEDIENTES para gestionar todo el proceso sin cambiar de pantalla. A la izquierda se buscan y seleccionan órdenes; a la derecha permanecen disponibles las pestañas INGRESO, DIAGNÓSTICO, TRABAJOS Y REPUESTOS, y CIERRE Y FACTURA.
+El VIN o chasis de 17 caracteres es el identificador principal. Abra TALLER > EXPEDIENTES para gestionar las órdenes de su punto asignado. Seleccione la orden a la izquierda y utilice las pestañas INGRESO, DIAGNÓSTICO, TRABAJOS Y REPUESTOS y CIERRE Y FACTURA.
 
 ### CREAR Y COMPLETAR UN EXPEDIENTE
 
-1. Seleccione NUEVO INGRESO. Verifique primero la fecha y hora, seleccione el cliente y asigne un técnico activo de la sucursal. Después registre vehículo, kilometraje, tipo, origen, estado visual, fotografías y firma del cliente. La entrega prometida es opcional y puede dejarse vacía. Al guardar, la orden se abre en el mismo expediente.
+1. Seleccione NUEVO INGRESO. Verifique fecha y hora, seleccione el cliente y asigne un técnico activo de su punto. Registre VIN de 17 caracteres sin I, O ni Q, motor alfanumérico, marca, modelo, año, kilometraje, tipo, origen, estado visual, fotografías y firma del cliente. Use un kilometraje igual o mayor al último del vehículo. La placa se puede omitir a 0 km o cuando el VIN ya tiene placa registrada. La fecha prometida es opcional. La nueva orden recibe un consecutivo por punto y año de ingreso, como P7-2026-000001.
 2. En DIAGNÓSTICO registre el problema informado, la conclusión técnica y la aprobación del cliente. El sistema conserva fecha y responsable.
-3. En TRABAJOS Y REPUESTOS busque un servicio del catálogo. El técnico se hereda del ingreso. Revise el precio fijo, el IVA y el tiempo estimado. Puede ingresar tiempos en horas con hasta dos decimales, por ejemplo 0,33. Defina pagador y tipo de servicio. Para mantenimiento preventivo registre el kilometraje de revisión. Tras agregar el trabajo, el formulario vuelve a sus valores iniciales. Al marcarlo como REALIZADO, registre sus horas reales con hasta dos decimales.
-4. En la misma pestaña, busque los repuestos e insumos, indique cantidad, tipo y pagador, y confirme el consumo. Esta confirmación descuenta inventario y vincula el movimiento a la orden; todavía no genera factura.
+3. En TRABAJOS Y REPUESTOS, busque un servicio, revise el precio, el IVA y el tiempo estimado y seleccione el tipo de servicio. Kassa aplica la regla de pagador de su empresa cuando existe. Pulse INICIAR cuando empiece el trabajo. El primer inicio cambia la orden a EN PROCESO y deja el responsable y la hora en el historial. Pulse FINALIZAR y registre las horas reales con hasta dos decimales.
+4. En la misma pestaña, busque los repuestos e insumos e indique cantidad, tipo de línea y tipo de servicio. Revise el pagador y confirme el consumo. Kassa descuenta inventario y vincula el movimiento a la orden.
 5. En CIERRE Y FACTURA revise el diagnóstico, los trabajos, impuestos, repuestos y total estimado. Complete el checklist, registre el usuario que recibe y finalice la orden.
 6. Seleccione el medio de pago y genere la factura. El sistema factura una sola vez los trabajos y repuestos cobrables y deja la orden CERRADA.
 
 Las órdenes finalizadas, cerradas o anuladas quedan en modo consulta. La trazabilidad al final del expediente muestra cada cambio de estado, fecha, responsable y nota.
+
+Con un usuario administrador, abra REGLAS DE PAGADOR en EXPEDIENTES. Elija el tipo de servicio, asigne el pagador para mano de obra y para repuestos e insumos y pulse GUARDAR REGLA. Use SUMA A LA FACTURA DEL CLIENTE solo para cargos a su nombre. Las líneas a cargo de fábrica o internas quedan fuera de la factura.
+
+![Reglas de pagador](assets/12a_reglas_pagador.png)
 
 ![Pestaña de ingreso](assets/10_ingreso_vehiculos.png)
 
@@ -848,7 +876,9 @@ Registre referencia, sucursal, cliente, ejecutor, VIN, motor, placa, marca, mode
 
 ## 11. REPORTES
 
-Seleccione el reporte, rango de fechas y filtros. Genere y revise ventas por sucursal, margen por producto, cotizaciones o historial de búsqueda.
+Seleccione el reporte, rango de fechas y filtros. Genere y revise los resultados.
+
+Para TALLER OPERATIVO, seleccione período y fecha de corte y use los filtros de punto, marca, modelo, técnico y tipo de orden. Pulse GENERAR para revisar entradas, órdenes abiertas y vencidas, antigüedad, puntualidad y estadía. Use DESCARGAR EXCEL para guardar el mismo resultado en las hojas Resumen y Órdenes. El informe usa la hora de Colombia e identifica inconsistencias en las fechas. Los tickets netos siguen pendientes.
 
 ![Reportes](assets/32_reportes.png)
 

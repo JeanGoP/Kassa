@@ -5,6 +5,6 @@ namespace TPV.Application.Interfaces
 {
     public interface IWorkshopDashboardService
     {
-        Task<WorkshopDashboardDto> GetDashboardDataAsync();
+        Task<WorkshopDashboardDto> GetDashboardDataAsync(string userId);
     }
 }

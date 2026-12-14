@@ -207,12 +207,13 @@ namespace TPV.Application.Services
         private string MapIdentificationType(string type)
         {
             if (string.IsNullOrEmpty(type)) return "13"; // CC default
+            if (type is "12" or "13" or "22" or "31" or "41") return type;
             
             if (type.Contains("NIT")) return "31";
             if (type.Contains("Cédula de Ciudadanía") || type.Contains("CC")) return "13";
             if (type.Contains("Tarjeta de Identidad") || type.Contains("TI")) return "12";
             if (type.Contains("Cédula de Extranjería") || type.Contains("CE")) return "22";
-            if (type.Contains("Pasaporte")) return "41";
+            if (type == "PA" || type.Contains("Pasaporte")) return "41";
             
             return "13";
         }

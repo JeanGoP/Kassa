@@ -608,6 +608,9 @@ namespace TPV.Infrastructure.Migrations
                     b.Property<string>("TaxId")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<int?>("TaxVerificationDigit")
+                        .HasColumnType("int");
+
                     b.Property<int>("TenantId")
                         .HasColumnType("int");
 
@@ -2443,6 +2446,55 @@ namespace TPV.Infrastructure.Migrations
                     b.ToTable("ServiceOrderParts");
                 });
 
+            modelBuilder.Entity("TPV.Domain.Entities.ServiceOrderPayerRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("PartAddsToCustomerTotal")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PartPayer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ServiceType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("WorkAddsToCustomerTotal")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("WorkPayer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ServiceType")
+                        .IsUnique();
+
+                    b.ToTable("ServiceOrderPayerRules");
+                });
+
             modelBuilder.Entity("TPV.Domain.Entities.ServiceOrderStatusHistory", b =>
                 {
                     b.Property<int>("Id")
@@ -4156,6 +4208,15 @@ namespace TPV.Infrastructure.Migrations
                     b.Navigation("ServiceOrder");
 
                     b.Navigation("UnitOfMeasure");
+                });
+
+            modelBuilder.Entity("TPV.Domain.Entities.ServiceOrderPayerRule", b =>
+                {
+                    b.HasOne("TPV.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TPV.Domain.Entities.ServiceOrderStatusHistory", b =>

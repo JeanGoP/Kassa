@@ -23,6 +23,7 @@ namespace TPV.Application
             services.AddScoped<ICustomerService, CustomerService>();
             services.AddScoped<ICustomerAdvanceService, CustomerAdvanceService>();
             services.AddScoped<IServiceOrderService, ServiceOrderService>();
+            services.AddScoped<IServiceOrderPayerRuleService, ServiceOrderPayerRuleService>();
             services.AddScoped<ITechnicianService, TechnicianService>();
             services.AddScoped<IWorkshopManagerService, WorkshopManagerService>();
             services.AddScoped<IWarrantyService, WarrantyService>();

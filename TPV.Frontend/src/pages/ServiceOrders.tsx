@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Car,
     Check,
@@ -15,6 +15,10 @@ import {
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import api from '../api/axios';
+import { ServiceOrderPayerSettings } from '../components/ServiceOrderPayerSettings';
+import { useAuth } from '../context/AuthContext';
+import { serviceOrderPayers, serviceOrderWorkTypes } from '../utils/serviceOrderPayers';
+import type { ServiceOrderPayer, ServiceOrderPayerRule, ServiceOrderWorkType } from '../utils/serviceOrderPayers';
 import VehicleIntake from './VehicleIntake';
 
 type WorkspaceTab = 'intake' | 'diagnosis' | 'works' | 'parts' | 'closure';
@@ -101,6 +105,7 @@ interface ServiceOrderWorkspaceData {
     order: ServiceOrder;
     works: ServiceOrderWork[];
     parts: ServiceOrderPart[];
+    payerRules?: ServiceOrderPayerRule[];
     invoice?: Invoice | null;
     billableLaborTotal: number;
     billableLaborTaxTotal: number;
@@ -131,10 +136,12 @@ interface ProductSearchResult {
 }
 
 interface DraftPart extends ProductSearchResult {
+    draftId: number;
     quantity: number;
     lineType: 'REPUESTO' | 'INSUMO';
-    payer: 'CLIENTE' | 'FABRICA' | 'INTERNO';
-    addsToCustomerTotal: boolean;
+    payer: ServiceOrderPayer;
+    serviceType: ServiceOrderWorkType;
+    reviewMileage: string;
 }
 
 const tabs: Array<{ id: WorkspaceTab; label: string; icon: typeof Car }> = [
@@ -170,6 +177,7 @@ const errorMessage = (error: unknown, fallback: string) => {
 };
 
 const ServiceOrders = () => {
+    const { user } = useAuth();
     const [orders, setOrders] = useState<ServiceOrder[]>([]);
     const [search, setSearch] = useState('');
     const [loadingOrders, setLoadingOrders] = useState(false);
@@ -177,12 +185,15 @@ const ServiceOrders = () => {
     const [loadingWorkspace, setLoadingWorkspace] = useState(false);
     const [creating, setCreating] = useState(false);
     const [activeTab, setActiveTab] = useState<WorkspaceTab>('intake');
+    const requestedOrderId = useRef<number | null>(null);
+    const workspaceRequest = useRef<AbortController | null>(null);
 
     const [problemDescription, setProblemDescription] = useState('');
     const [technicalDiagnosis, setTechnicalDiagnosis] = useState('');
     const [customerApproval, setCustomerApproval] = useState('PENDIENTE');
     const [approvalDate, setApprovalDate] = useState('');
     const [savingDiagnosis, setSavingDiagnosis] = useState(false);
+    const [savingWorkStatus, setSavingWorkStatus] = useState(false);
 
     const [serviceCatalog, setServiceCatalog] = useState<MotorcycleService[]>([]);
     const [serviceSearch, setServiceSearch] = useState('');
@@ -193,14 +204,15 @@ const ServiceOrders = () => {
     const [workReviewMileage, setWorkReviewMileage] = useState('');
     const [workCost, setWorkCost] = useState('');
     const [workTaxRate, setWorkTaxRate] = useState('0');
-    const [workPayer, setWorkPayer] = useState('CLIENTE');
+    const [workPayer, setWorkPayer] = useState<ServiceOrderPayer>('CLIENTE');
     const [workAddsToTotal, setWorkAddsToTotal] = useState(true);
-    const [workType, setWorkType] = useState('CORRECTIVO');
+    const [workType, setWorkType] = useState<ServiceOrderWorkType>('CORRECTIVO');
     const [savingWork, setSavingWork] = useState(false);
 
     const [productSearch, setProductSearch] = useState('');
     const [productResults, setProductResults] = useState<ProductSearchResult[]>([]);
     const [draftParts, setDraftParts] = useState<DraftPart[]>([]);
+    const partDraftId = useRef(0);
     const [savingParts, setSavingParts] = useState(false);
 
     const [allServicesCompleted, setAllServicesCompleted] = useState(false);
@@ -212,6 +224,37 @@ const ServiceOrders = () => {
     const [paymentMethod, setPaymentMethod] = useState('Cash');
     const [savingClosure, setSavingClosure] = useState(false);
     const [generatingInvoice, setGeneratingInvoice] = useState(false);
+
+    const payerRules = workspace?.payerRules;
+    const workPayerRule = payerRules?.find(rule => rule.serviceType === workType);
+    const workHasMileage = workType === 'PREVENTIVO' || workType === 'REVISION_PLAN';
+
+    const resetWorkDraft = () => {
+        setSelectedServiceId(null);
+        setServiceSearch('');
+        setServiceOptionsOpen(false);
+        setWorkEstimatedHours('');
+        setWorkCost('');
+        setWorkTaxRate('0');
+        setWorkReviewMileage('');
+        setWorkPayer('CLIENTE');
+        setWorkAddsToTotal(true);
+        setWorkType('CORRECTIVO');
+    };
+
+    const resetOrderDraft = () => {
+        resetWorkDraft();
+        setProductSearch('');
+        setProductResults([]);
+        setDraftParts([]);
+        setAllServicesCompleted(false);
+        setMaterialsProcessed(false);
+        setNoPendingTechnicalNotes(false);
+        setDeliveryNotes('');
+        setExitDateTime(localDateTime());
+        setCustomerSignatureName('');
+        setPaymentMethod('Cash');
+    };
 
     const loadOrders = async (term = search) => {
         setLoadingOrders(true);
@@ -226,12 +269,22 @@ const ServiceOrders = () => {
     };
 
     const loadWorkspace = async (orderId: number, nextTab?: WorkspaceTab) => {
+        workspaceRequest.current?.abort();
+        const request = new AbortController();
+        workspaceRequest.current = request;
+        if (requestedOrderId.current !== orderId) {
+            requestedOrderId.current = orderId;
+            resetOrderDraft();
+            setWorkspace(null);
+        }
         setLoadingWorkspace(true);
         setCreating(false);
         try {
-            const response = await api.get(`/ServiceOrders/${orderId}/workspace`);
+            const response = await api.get(`/ServiceOrders/${orderId}/workspace`, { signal: request.signal });
+            if (request.signal.aborted) return;
             const data = response.data as ServiceOrderWorkspaceData;
             setWorkspace(data);
+            setOrders(previous => previous.map(order => order.id === data.order.id ? data.order : order));
             setProblemDescription(data.order.problemDescription || '');
             setTechnicalDiagnosis(data.order.technicalDiagnosis || '');
             setCustomerApproval(data.order.customerApprovedDiagnosis === true
@@ -240,11 +293,19 @@ const ServiceOrders = () => {
             setApprovalDate(data.order.diagnosisApprovalDate?.slice(0, 10) || '');
             if (nextTab) setActiveTab(nextTab);
         } catch (error) {
-            await Swal.fire('No se pudo abrir la orden', errorMessage(error, 'La orden ya no está disponible.'), 'error');
+            if (!request.signal.aborted) {
+                await Swal.fire('No se pudo abrir la orden', errorMessage(error, 'La orden ya no está disponible.'), 'error');
+            }
         } finally {
-            setLoadingWorkspace(false);
+            if (workspaceRequest.current === request) setLoadingWorkspace(false);
         }
     };
+
+    const refreshWorkspace = async (orderId: number, nextTab?: WorkspaceTab) => {
+        if (requestedOrderId.current === orderId) await loadWorkspace(orderId, nextTab);
+    };
+
+    useEffect(() => () => workspaceRequest.current?.abort(), []);
 
     useEffect(() => {
         api.get('/MotorcycleServices')
@@ -269,16 +330,23 @@ const ServiceOrders = () => {
             setProductResults([]);
             return;
         }
+        const request = new AbortController();
         const timer = window.setTimeout(async () => {
             try {
-                const response = await api.get(`/sales/products?search=${encodeURIComponent(clean)}`);
-                setProductResults(response.data || []);
+                const response = await api.get('/sales/products', {
+                    params: { search: clean, branchId: workspace?.order.branchId },
+                    signal: request.signal
+                });
+                if (!request.signal.aborted) setProductResults(response.data || []);
             } catch {
-                setProductResults([]);
+                if (!request.signal.aborted) setProductResults([]);
             }
         }, 250);
-        return () => window.clearTimeout(timer);
-    }, [productSearch]);
+        return () => {
+            window.clearTimeout(timer);
+            request.abort();
+        };
+    }, [productSearch, workspace?.order.branchId]);
 
     const filteredServices = useMemo(() => {
         const term = serviceSearch.trim().toLocaleLowerCase();
@@ -307,7 +375,7 @@ const ServiceOrders = () => {
                 customerApproved: customerApproval === 'PENDIENTE' ? null : customerApproval === 'APROBADO',
                 approvalDate: approvalDate ? new Date(`${approvalDate}T12:00:00`).toISOString() : null
             });
-            await loadWorkspace(workspace.order.id, 'diagnosis');
+            await refreshWorkspace(workspace.order.id, 'diagnosis');
             await loadOrders();
             await Swal.fire('Diagnóstico guardado', 'La orden quedó actualizada.', 'success');
         } catch (error) {
@@ -341,23 +409,14 @@ const ServiceOrders = () => {
                 actualTimeHours: null,
                 laborCost: workCost ? Number(workCost) : 0,
                 taxRate: workTaxRate ? Number(workTaxRate) : 0,
-                payer: workPayer,
-                addsToCustomerTotal: workAddsToTotal,
+                payer: workPayerRule?.workPayer ?? workPayer,
+                addsToCustomerTotal: workPayerRule?.workAddsToCustomerTotal ?? (workPayer === 'CLIENTE' && workAddsToTotal),
                 serviceType: workType,
-                maintenanceReviewMileage: workType === 'PREVENTIVO' && workReviewMileage ? Number(workReviewMileage) : null,
+                maintenanceReviewMileage: workHasMileage && workReviewMileage ? Number(workReviewMileage) : null,
                 status: 'PENDIENTE'
             });
-            setSelectedServiceId(null);
-            setServiceSearch('');
-            setWorkEstimatedHours('');
-            setWorkCost('');
-            setWorkTaxRate('0');
-            setWorkReviewMileage('');
-            setWorkPayer('CLIENTE');
-            setWorkAddsToTotal(true);
-            setWorkType('CORRECTIVO');
-            setServiceOptionsOpen(false);
-            await loadWorkspace(workspace.order.id, 'works');
+            if (requestedOrderId.current === workspace.order.id) resetWorkDraft();
+            await refreshWorkspace(workspace.order.id, 'works');
         } catch (error) {
             await Swal.fire('No se pudo agregar el trabajo', errorMessage(error, 'Revisa los datos ingresados.'), 'error');
         } finally {
@@ -365,11 +424,14 @@ const ServiceOrders = () => {
         }
     };
 
-    const toggleWork = async (work: ServiceOrderWork) => {
-        if (!workspace) return;
+    const advanceWork = async (work: ServiceOrderWork) => {
+        if (!workspace?.canEdit || savingWorkStatus) return;
+        const nextStatus = work.status === 'PENDIENTE' ? 'EN_PROCESO'
+            : work.status === 'EN_PROCESO' ? 'REALIZADO' : 'PENDIENTE';
         try {
+            setSavingWorkStatus(true);
             let actualTimeHours = work.actualTimeHours || null;
-            if (work.status !== 'REALIZADO') {
+            if (nextStatus === 'REALIZADO') {
                 const result = await Swal.fire({
                     title: 'Finalizar trabajo',
                     input: 'number',
@@ -389,12 +451,14 @@ const ServiceOrders = () => {
                 actualTimeHours = Number(result.value);
             }
             await api.put(`/ServiceOrders/${workspace.order.id}/works/${work.id}/status`, {
-                status: work.status === 'REALIZADO' ? 'PENDIENTE' : 'REALIZADO',
+                status: nextStatus,
                 actualTimeHours
             });
-            await loadWorkspace(workspace.order.id, 'works');
+            await refreshWorkspace(workspace.order.id, 'works');
         } catch (error) {
             await Swal.fire('No se pudo actualizar', errorMessage(error, 'Intenta nuevamente.'), 'error');
+        } finally {
+            setSavingWorkStatus(false);
         }
     };
 
@@ -403,48 +467,64 @@ const ServiceOrders = () => {
             Swal.fire('Sin existencia', 'El artículo no tiene disponibilidad en esta sucursal.', 'warning');
             return;
         }
+        const draftId = ++partDraftId.current;
         setDraftParts(previous => {
-            const existing = previous.find(item => item.id === product.id);
+            const existing = previous.find(item => item.id === product.id && item.serviceType === 'CORRECTIVO'
+                && item.payer === 'CLIENTE' && item.lineType === 'REPUESTO');
             if (existing) {
-                return previous.map(item => item.id === product.id
+                return previous.map(item => item.draftId === existing.draftId
                     ? { ...item, quantity: Math.min(item.quantity + 1, item.stockQuantity) }
                     : item);
             }
             return [...previous, {
                 ...product,
+                draftId,
                 quantity: 1,
                 lineType: 'REPUESTO',
                 payer: 'CLIENTE',
-                addsToCustomerTotal: true
+                serviceType: 'CORRECTIVO',
+                reviewMileage: ''
             }];
         });
         setProductSearch('');
         setProductResults([]);
     };
 
+    const updateDraftPart = (draftId: number, fields: Partial<DraftPart>) => {
+        setDraftParts(previous => previous.map(item => item.draftId === draftId ? { ...item, ...fields } : item));
+    };
+
     const confirmParts = async () => {
         if (!workspace || draftParts.length === 0) return;
+        if (draftParts.some(item => (item.serviceType === 'PREVENTIVO' || item.reviewMileage)
+            && (!Number.isInteger(Number(item.reviewMileage)) || Number(item.reviewMileage) <= 0))) {
+            await Swal.fire('Indica la revisión', 'Registra el kilometraje de la revisión en cada repuesto o insumo que la requiera.', 'warning');
+            return;
+        }
         setSavingParts(true);
         try {
             await api.post(`/ServiceOrders/${workspace.order.id}/parts/confirm`, {
-                items: draftParts.map(item => ({
-                    productId: item.id,
-                    quantity: item.quantity,
-                    unitOfMeasureId: null,
-                    discountType: 'NONE',
-                    discountValue: 0,
-                    lineType: item.lineType,
-                    payer: item.payer,
-                    addsToCustomerTotal: item.addsToCustomerTotal,
-                    serviceType: 'CORRECTIVO',
-                    maintenanceReviewMileage: null,
-                    technician: null,
-                    estimatedTimeHours: null,
-                    actualTimeHours: null
-                }))
+                items: draftParts.map(item => {
+                    const rule = payerRules?.find(rule => rule.serviceType === item.serviceType);
+                    return {
+                        productId: item.id,
+                        quantity: item.quantity,
+                        unitOfMeasureId: null,
+                        discountType: 'NONE',
+                        discountValue: 0,
+                        lineType: item.lineType,
+                        payer: rule?.partPayer ?? item.payer,
+                        addsToCustomerTotal: rule?.partAddsToCustomerTotal ?? item.payer === 'CLIENTE',
+                        serviceType: item.serviceType,
+                        maintenanceReviewMileage: item.reviewMileage ? Number(item.reviewMileage) : null,
+                        technician: null,
+                        estimatedTimeHours: null,
+                        actualTimeHours: null
+                    };
+                })
             });
-            setDraftParts([]);
-            await loadWorkspace(workspace.order.id, 'works');
+            if (requestedOrderId.current === workspace.order.id) setDraftParts([]);
+            await refreshWorkspace(workspace.order.id, 'works');
             await Swal.fire('Consumo registrado', 'Los artículos se descontaron del inventario y quedaron ligados a la orden.', 'success');
         } catch (error) {
             await Swal.fire('No se pudo registrar el consumo', errorMessage(error, 'Revisa cantidades y existencias.'), 'error');
@@ -468,9 +548,9 @@ const ServiceOrders = () => {
                 customerSignatureName,
                 specialCloseSupervisorName: null
             });
-            await loadWorkspace(workspace.order.id, 'closure');
+            await refreshWorkspace(workspace.order.id, 'closure');
             await loadOrders();
-            await Swal.fire('Orden finalizada', 'Ya está lista para generar la factura.', 'success');
+            await Swal.fire({ title: 'Orden finalizada', icon: 'success' });
         } catch (error) {
             await Swal.fire('No se pudo finalizar', errorMessage(error, 'Verifica el diagnóstico, los trabajos y el checklist.'), 'error');
         } finally {
@@ -486,7 +566,7 @@ const ServiceOrders = () => {
                 laborCost: workspace.billableLaborTotal,
                 paymentMethod
             });
-            await loadWorkspace(workspace.order.id, 'closure');
+            await refreshWorkspace(workspace.order.id, 'closure');
             await loadOrders();
             await Swal.fire('Factura generada', `Documento ${response.data.invoiceNumber}`, 'success');
         } catch (error) {
@@ -511,7 +591,7 @@ const ServiceOrders = () => {
         if (!result.isConfirmed) return;
         try {
             await api.put(`/ServiceOrders/${workspace.order.id}/cancel`, { reason: result.value.trim() });
-            await loadWorkspace(workspace.order.id, activeTab);
+            await refreshWorkspace(workspace.order.id, activeTab);
             await loadOrders();
         } catch (error) {
             await Swal.fire('No se pudo anular', errorMessage(error, 'Intenta nuevamente.'), 'error');
@@ -535,12 +615,26 @@ const ServiceOrders = () => {
                 </div>
                 <button
                     type="button"
-                    onClick={() => { setCreating(true); setWorkspace(null); setActiveTab('intake'); }}
+                    onClick={() => {
+                        requestedOrderId.current = null;
+                        workspaceRequest.current?.abort();
+                        resetOrderDraft();
+                        setCreating(true);
+                        setWorkspace(null);
+                        setActiveTab('intake');
+                    }}
                     className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-blue-700"
                 >
                     <Plus size={18} /> Nuevo ingreso
                 </button>
             </header>
+
+            {user?.roles?.includes('Admin') && (
+                <ServiceOrderPayerSettings onSave={rule => setWorkspace(current => current && {
+                    ...current,
+                    payerRules: [...(current.payerRules ?? []).filter(item => item.serviceType !== rule.serviceType), rule]
+                })} />
+            )}
 
             {creating ? (
                 <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -785,15 +879,27 @@ const ServiceOrders = () => {
                                                     <label className="space-y-1 lg:col-span-2"><span className="text-xs font-bold uppercase text-slate-600">Tiempo estimado</span><input type="number" min="0" step="0.01" value={workEstimatedHours} onChange={event => setWorkEstimatedHours(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>
                                                     <label className="space-y-1 lg:col-span-2"><span className="text-xs font-bold uppercase text-slate-600">Precio fijo</span><input type="number" min="0" value={workCost} readOnly className="h-11 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-semibold" /></label>
                                                     <label className="space-y-1 lg:col-span-1"><span className="text-xs font-bold uppercase text-slate-600">IVA %</span><input type="number" value={workTaxRate} readOnly className="h-11 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-semibold" /></label>
-                                                    <label className="space-y-1 lg:col-span-2"><span className="text-xs font-bold uppercase text-slate-600">Pagador</span><select value={workPayer} onChange={event => setWorkPayer(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm"><option>CLIENTE</option><option>FABRICA</option><option>INTERNO</option></select></label>
-                                                    <label className="space-y-1 lg:col-span-3"><span className="text-xs font-bold uppercase text-slate-600">Tipo de servicio</span><select value={workType} onChange={event => setWorkType(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm"><option>PREVENTIVO</option><option>CORRECTIVO</option><option>GARANTIA</option><option>RETRABAJO</option></select></label>
-                                                    {workType === 'PREVENTIVO' && <label className="space-y-1 lg:col-span-2"><span className="text-xs font-bold uppercase text-slate-600">Revisión a los km</span><input required type="number" min="1" value={workReviewMileage} onChange={event => setWorkReviewMileage(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>}
-                                                    <label className="flex items-center gap-2 pt-6 text-sm font-semibold text-slate-700 lg:col-span-4"><input type="checkbox" checked={workAddsToTotal} onChange={event => setWorkAddsToTotal(event.target.checked)} /> Suma a la factura del cliente</label>
+                                                    <label className="space-y-1 lg:col-span-3">
+                                                        <span className="text-xs font-bold uppercase text-slate-600">Tipo de servicio</span>
+                                                        <select value={workType} onChange={event => setWorkType(event.target.value as ServiceOrderWorkType)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm">
+                                                            {serviceOrderWorkTypes.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+                                                        </select>
+                                                    </label>
+                                                    <label className="space-y-1 lg:col-span-2">
+                                                        <span className="text-xs font-bold uppercase text-slate-600">Pagador{workPayerRule ? ' según regla' : ''}</span>
+                                                        <select value={workPayerRule?.workPayer ?? workPayer} disabled={!!workPayerRule} onChange={event => setWorkPayer(event.target.value as ServiceOrderPayer)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-100">
+                                                            {serviceOrderPayers.map(payer => <option key={payer.value} value={payer.value}>{payer.label}</option>)}
+                                                        </select>
+                                                    </label>
+                                                    {workHasMileage && <label className="space-y-1 lg:col-span-2"><span className="text-xs font-bold uppercase text-slate-600">Revisión a los km</span><input required={workType === 'PREVENTIVO'} type="number" min="1" value={workReviewMileage} onChange={event => setWorkReviewMileage(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>}
+                                                    <label className="flex items-center gap-2 pt-6 text-sm font-semibold text-slate-700 lg:col-span-4">
+                                                        <input type="checkbox" checked={workPayerRule?.workAddsToCustomerTotal ?? (workPayer === 'CLIENTE' && workAddsToTotal)} disabled={!!workPayerRule || workPayer !== 'CLIENTE'} onChange={event => setWorkAddsToTotal(event.target.checked)} /> Suma a la factura del cliente
+                                                    </label>
                                                     <div className="flex items-end justify-end lg:col-span-5"><button disabled={savingWork} className="inline-flex h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"><Plus size={17} /> Agregar trabajo</button></div>
                                                 </fieldset>
                                             </form>
                                             <div className="overflow-x-auto">
-                                                <table className="min-w-full text-sm"><thead className="border-b border-slate-200 text-left text-xs font-bold uppercase text-slate-500"><tr><th className="px-3 py-3">Servicio</th><th className="px-3 py-3">Técnico</th><th className="px-3 py-3">Pagador</th><th className="px-3 py-3 text-right">Precio</th><th className="px-3 py-3 text-right">IVA</th><th className="px-3 py-3 text-right">Total</th><th className="px-3 py-3 text-right">Estado</th></tr></thead><tbody className="divide-y divide-slate-100">{workspace.works.map(work => <tr key={work.id}><td className="px-3 py-3 font-semibold text-slate-900">{work.description}</td><td className="px-3 py-3 text-slate-600">{work.technician || 'Sin asignar'}</td><td className="px-3 py-3 text-slate-600">{work.payer}</td><td className="px-3 py-3 text-right font-semibold">{money(work.laborCost)}</td><td className="px-3 py-3 text-right text-slate-600">{work.taxRate}%</td><td className="px-3 py-3 text-right font-bold">{money(work.laborCost * (1 + work.taxRate / 100))}</td><td className="px-3 py-3 text-right"><button type="button" disabled={!workspace.canEdit} onClick={() => toggleWork(work)} className={`rounded-md px-2.5 py-1 text-xs font-bold ${work.status === 'REALIZADO' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{work.status}</button></td></tr>)}{workspace.works.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-500">No hay trabajos registrados.</td></tr>}</tbody></table>
+                                                <table className="min-w-full text-sm"><thead className="border-b border-slate-200 text-left text-xs font-bold uppercase text-slate-500"><tr><th className="px-3 py-3">Servicio</th><th className="px-3 py-3">Técnico</th><th className="px-3 py-3">Pagador</th><th className="px-3 py-3 text-right">Precio</th><th className="px-3 py-3 text-right">IVA</th><th className="px-3 py-3 text-right">Total</th><th className="px-3 py-3 text-right">Estado</th></tr></thead><tbody className="divide-y divide-slate-100">{workspace.works.map(work => <tr key={work.id}><td className="px-3 py-3 font-semibold text-slate-900">{work.description}</td><td className="px-3 py-3 text-slate-600">{work.technician || 'Sin asignar'}</td><td className="px-3 py-3 text-slate-600">{work.payer}</td><td className="px-3 py-3 text-right font-semibold">{money(work.laborCost)}</td><td className="px-3 py-3 text-right text-slate-600">{work.taxRate}%</td><td className="px-3 py-3 text-right font-bold">{money(work.laborCost * (1 + work.taxRate / 100))}</td><td className="px-3 py-3 text-right"><span className="mr-2 text-xs text-slate-600">{work.status.replace('_', ' ')}</span><button type="button" disabled={!workspace.canEdit || savingWorkStatus || work.status === 'CANCELADO'} onClick={() => advanceWork(work)} className={`rounded-md px-2.5 py-1 text-xs font-bold ${work.status === 'REALIZADO' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{work.status === 'PENDIENTE' ? 'Iniciar' : work.status === 'EN_PROCESO' ? 'Finalizar' : work.status === 'REALIZADO' ? 'Reabrir' : work.status}</button></td></tr>)}{workspace.works.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-500">No hay trabajos registrados.</td></tr>}</tbody></table>
                                             </div>
                                         </div>
                                     )}
@@ -805,7 +911,46 @@ const ServiceOrders = () => {
                                                 <p className="text-sm text-slate-500">El consumo descuenta inventario; la factura se genera únicamente al cierre.</p>
                                                 <fieldset disabled={!workspace.canEdit} className="mt-4 disabled:opacity-70">
                                                     <label className="relative block max-w-xl space-y-1"><span className="text-xs font-bold uppercase text-slate-600">Buscar artículo</span><div className="relative"><Search size={17} className="absolute left-3 top-3 text-slate-400" /><input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="Nombre, SKU o código" className="h-11 w-full rounded-lg border border-slate-300 pl-9 pr-3 text-sm" /></div>{productResults.length > 0 && <div className="absolute z-20 mt-1 w-full rounded-md border border-slate-200 bg-white p-1 shadow-xl">{productResults.map(product => <button type="button" key={product.id} onClick={() => addDraftPart(product)} className="flex w-full items-center justify-between rounded px-3 py-2 text-left hover:bg-blue-50"><span><span className="block text-sm font-semibold text-slate-900">{product.sku} · {product.name}</span><span className="text-xs text-slate-500">Disponible {product.stockQuantity}</span></span><span className="text-sm font-bold text-blue-700">{money(product.price)}</span></button>)}</div>}</label>
-                                                    {draftParts.length > 0 && <div className="mt-4 space-y-2">{draftParts.map(item => <div key={item.id} className="grid items-end gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_110px_130px_130px_44px]"><div><div className="text-sm font-bold text-slate-900">{item.sku} · {item.name}</div><div className="text-xs text-slate-500">Disponible {item.stockQuantity}</div></div><label className="space-y-1"><span className="text-[10px] font-bold uppercase text-slate-500">Cantidad</span><input type="number" min="1" max={item.stockQuantity} value={item.quantity} onChange={event => setDraftParts(previous => previous.map(row => row.id === item.id ? { ...row, quantity: Number(event.target.value) } : row))} className="h-10 w-full rounded-md border border-slate-300 px-2 text-sm" /></label><label className="space-y-1"><span className="text-[10px] font-bold uppercase text-slate-500">Tipo</span><select value={item.lineType} onChange={event => setDraftParts(previous => previous.map(row => row.id === item.id ? { ...row, lineType: event.target.value as DraftPart['lineType'] } : row))} className="h-10 w-full rounded-md border border-slate-300 px-2 text-sm"><option>REPUESTO</option><option>INSUMO</option></select></label><label className="space-y-1"><span className="text-[10px] font-bold uppercase text-slate-500">Pagador</span><select value={item.payer} onChange={event => setDraftParts(previous => previous.map(row => row.id === item.id ? { ...row, payer: event.target.value as DraftPart['payer'], addsToCustomerTotal: event.target.value === 'CLIENTE' } : row))} className="h-10 w-full rounded-md border border-slate-300 px-2 text-sm"><option>CLIENTE</option><option>FABRICA</option><option>INTERNO</option></select></label><button type="button" title="Quitar" onClick={() => setDraftParts(previous => previous.filter(row => row.id !== item.id))} className="flex h-10 w-10 items-center justify-center rounded-md border border-red-200 bg-white text-red-600 hover:bg-red-50"><Trash2 size={16} /></button></div>)}<div className="flex justify-end pt-2"><button type="button" onClick={confirmParts} disabled={savingParts} className="inline-flex h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"><Check size={17} /> {savingParts ? 'Registrando...' : 'Confirmar consumo'}</button></div></div>}
+                                                    {draftParts.length > 0 && (
+                                                        <div className="mt-4 space-y-2">
+                                                            {draftParts.map(item => {
+                                                                const rule = payerRules?.find(rule => rule.serviceType === item.serviceType);
+                                                                const fieldClass = 'h-10 w-full rounded-md border border-slate-300 px-2 text-sm disabled:bg-slate-100';
+                                                                return (
+                                                                    <div key={item.draftId} className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+                                                                        <div className="flex items-center justify-between gap-2">
+                                                                            <div><div className="text-sm font-bold text-slate-900">{item.sku} · {item.name}</div><div className="text-xs text-slate-500">Disponible {item.stockQuantity}</div></div>
+                                                                            <button type="button" aria-label="Quitar repuesto o insumo" onClick={() => setDraftParts(previous => previous.filter(row => row.draftId !== item.draftId))} className="flex h-9 w-9 items-center justify-center rounded-md border border-red-200 bg-white text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
+                                                                        </div>
+                                                                        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                                                                            <label className="space-y-1 text-xs font-semibold text-slate-600">Cantidad
+                                                                                <input type="number" min="1" max={item.stockQuantity} value={item.quantity} onChange={event => updateDraftPart(item.draftId, { quantity: Number(event.target.value) })} className={fieldClass} />
+                                                                            </label>
+                                                                            <label className="space-y-1 text-xs font-semibold text-slate-600">Tipo de consumo
+                                                                                <select value={item.lineType} onChange={event => updateDraftPart(item.draftId, { lineType: event.target.value as DraftPart['lineType'] })} className={fieldClass}><option>REPUESTO</option><option>INSUMO</option></select>
+                                                                            </label>
+                                                                            <label className="space-y-1 text-xs font-semibold text-slate-600">Tipo de servicio
+                                                                                <select value={item.serviceType} onChange={event => updateDraftPart(item.draftId, { serviceType: event.target.value as ServiceOrderWorkType, reviewMileage: '' })} className={fieldClass}>
+                                                                                    {serviceOrderWorkTypes.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+                                                                                </select>
+                                                                            </label>
+                                                                            <label className="space-y-1 text-xs font-semibold text-slate-600">Pagador{rule ? ' según regla' : ''}
+                                                                                <select value={rule?.partPayer ?? item.payer} disabled={!!rule} onChange={event => updateDraftPart(item.draftId, { payer: event.target.value as ServiceOrderPayer })} className={fieldClass}>
+                                                                                    {serviceOrderPayers.map(payer => <option key={payer.value} value={payer.value}>{payer.label}</option>)}
+                                                                                </select>
+                                                                            </label>
+                                                                            {(item.serviceType === 'PREVENTIVO' || item.serviceType === 'REVISION_PLAN') && (
+                                                                                <label className="space-y-1 text-xs font-semibold text-slate-600">Revisión a los km
+                                                                                    <input type="number" min="1" value={item.reviewMileage} onChange={event => updateDraftPart(item.draftId, { reviewMileage: event.target.value })} className={fieldClass} />
+                                                                                </label>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                            <div className="flex justify-end pt-2"><button type="button" onClick={confirmParts} disabled={savingParts} className="inline-flex h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"><Check size={17} /> {savingParts ? 'Registrando...' : 'Confirmar consumo'}</button></div>
+                                                        </div>
+                                                    )}
                                                 </fieldset>
                                             </div>
                                             <div className="overflow-x-auto"><table className="min-w-full text-sm"><thead className="border-b border-slate-200 text-left text-xs font-bold uppercase text-slate-500"><tr><th className="px-3 py-3">Artículo</th><th className="px-3 py-3">Tipo</th><th className="px-3 py-3">Pagador</th><th className="px-3 py-3 text-right">Cantidad</th><th className="px-3 py-3 text-right">Total</th></tr></thead><tbody className="divide-y divide-slate-100">{workspace.parts.map(part => <tr key={part.id}><td className="px-3 py-3"><div className="font-semibold text-slate-900">{part.productName}</div><div className="text-xs text-slate-500">{part.sku}</div></td><td className="px-3 py-3 text-slate-600">{part.lineType}</td><td className="px-3 py-3 text-slate-600">{part.payer}</td><td className="px-3 py-3 text-right">{part.quantity} {part.unitCode}</td><td className="px-3 py-3 text-right font-semibold">{money(part.subTotal)}</td></tr>)}{workspace.parts.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-slate-500">No hay consumos registrados.</td></tr>}</tbody></table></div>
@@ -837,8 +982,12 @@ const ServiceOrders = () => {
                                                 </div>
                                             )}
 
-                                            {workspace.order.status === 'FINALIZADA' && !workspace.invoice && (
+                                            {workspace.canInvoice && !workspace.invoice && (
                                                 <div className="flex flex-col gap-4 border-t border-slate-200 pt-5 sm:flex-row sm:items-end sm:justify-between"><label className="w-full max-w-xs space-y-1"><span className="text-xs font-bold uppercase text-slate-600">Medio de pago</span><select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm"><option value="Cash">Efectivo</option><option value="Card">Tarjeta</option><option value="Transfer">Transferencia</option><option value="Credit">Crédito</option></select></label><button type="button" onClick={generateInvoice} disabled={generatingInvoice} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"><FileText size={17} /> {generatingInvoice ? 'Generando...' : 'Generar factura'}</button></div>
+                                            )}
+
+                                            {workspace.order.status === 'FINALIZADA' && !workspace.invoice && !workspace.canInvoice && (
+                                                <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-700">La orden está finalizada y no tiene líneas con importe cobrable al cliente.</p>
                                             )}
 
                                             {workspace.invoice && (

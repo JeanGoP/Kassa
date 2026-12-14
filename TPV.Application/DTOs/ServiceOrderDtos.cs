@@ -62,7 +62,7 @@ namespace TPV.Application.DTOs
         public int CustomerId { get; set; }
         public string ChassisNumber { get; set; }
         public string? EngineNumber { get; set; }
-        public string Plate { get; set; }
+        public string? Plate { get; set; }
         [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
         public int? BrandId { get; set; }
         [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
@@ -70,6 +70,7 @@ namespace TPV.Application.DTOs
         public string Brand { get; set; }
         public string Model { get; set; }
         public int Year { get; set; }
+        [JsonRequired]
         public decimal Mileage { get; set; }
         public int? MaintenanceReviewMileage { get; set; }
         public DateTime IntakeDateTime { get; set; }
@@ -208,6 +209,7 @@ namespace TPV.Application.DTOs
 
     public class ServiceOrderWorkspaceDto
     {
+        public IReadOnlyList<ServiceOrderPayerRuleDto> PayerRules { get; set; } = Array.Empty<ServiceOrderPayerRuleDto>();
         public ServiceOrderDto Order { get; set; } = new();
         public List<ServiceOrderWorkDto> Works { get; set; } = new();
         public List<ServiceOrderPartDto> Parts { get; set; } = new();

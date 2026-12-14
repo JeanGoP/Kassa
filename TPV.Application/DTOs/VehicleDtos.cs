@@ -65,6 +65,7 @@ namespace TPV.Application.DTOs
     public class RegisteredVehicleDto
     {
         public int VehicleId { get; set; }
+        public string? Plate { get; set; }
         public int BrandId { get; set; }
         public int VehicleModelId { get; set; }
         public string Brand { get; set; } = string.Empty;

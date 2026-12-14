@@ -52,7 +52,7 @@ Brechas principales:
 | --- | --- | --- | --- |
 | Empresas | Cumple | `GET /api/integrations/mch/companies`; modulo interno `Tenants` | NIT obligatorio en altas/ediciones, razon social, estado y fechas UTC. |
 | Sucursales | Cumple | `GET /api/integrations/mch/branches` | Expone `MainBrandId` y marca principal seleccionable desde el maestro. |
-| Clientes | Parcial | `GET /api/integrations/mch/customers` | Basico disponible; falta historizacion de propietario de vehiculo. |
+| Clientes | Parcial | `GET /api/integrations/mch/customers` | El maestro interno conserva nombres y apellidos, tipo de documento como codigo, departamento, identificacion territorial DIVIPOLA, direccion urbana o rural y DV calculado del NIT. El DV permanece separado de la identificacion y el contrato MCH conserva sus campos actuales. |
 | Proveedores | Cumple | `GET /api/integrations/mch/suppliers`; modulo interno `Suppliers` | Incluye identificacion, contacto, clasificacion OFICIAL/TERCERO y marca representada cuando corresponde. |
 | Catalogo de articulos | Cumple | `GET /api/integrations/mch/article-catalog`; modulo interno `Products` | Incluye jerarquia cerrada de categorias, origen original/homologo/generico, marca, fabricante, catalogo oficial, estado, aplicabilidad por modelo con fuente, equivalencias, sustituciones dirigidas con vigencia, referencias simples/kits y composicion, unidades/conversiones, dimensiones, tiempos y parametros de reposicion. |
 | Unidades de medida | Cumple | `GET /api/integrations/mch/units`; maestro interno de articulos | Lista cerrada por empresa con codigo, nombre, simbolo, fraccionamiento y estado; las unidades operativas base se crean automaticamente cuando una empresa aun no tiene catalogo. |
@@ -68,6 +68,10 @@ Brechas principales:
 | Modelos | Cumple | `GET /api/integrations/mch/models`; modulo interno `VehicleCatalogs` | Catalogo cerrado dependiente de marca y empresa. |
 
 ## Checklist Para Cada Cambio
+
+Los expedientes internos de taller aplican permiso de taller y alcance por punto asignado. El mismo alcance limita las órdenes mostradas en el tablero. La API MCH conserva el alcance de integración por empresa y la estructura de sus recursos. El primer trabajo iniciado actualiza el estado y el historial de la OT en una transacción. El ingreso valida VIN, motor y kilometraje y conserva el propietario registrado del vehículo. El número visible usa un consecutivo por punto y año del ingreso para las órdenes nuevas. Se conservan los números históricos.
+
+Las reglas internas de pagador se aplican por empresa y tipo de servicio. El total cobrable de la OT y la factura del cliente excluyen cargos de fábrica e internos. MCH mantiene la trazabilidad de las líneas y usa el criterio de cobro al calcular totales del taller. El informe operativo 6.1 se sirve desde la API interna de reportes con permiso y alcance por punto, usando el mismo cálculo para pantalla y Excel.
 
 Antes de cerrar cualquier cambio relevante:
 

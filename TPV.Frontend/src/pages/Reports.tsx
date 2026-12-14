@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { FileText, Printer, ReceiptText, Search } from 'lucide-react';
+import WorkshopOperationalReport from './WorkshopOperationalReport';
 
 const formatDateInput = (date: Date) => {
     const year = date.getFullYear();
@@ -26,6 +27,7 @@ const Reports = () => {
     const [endDate, setEndDate] = useState(formatDateInput(new Date()));
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
+    const isWorkshopReport = reportType === 'workshop-operational';
 
     const fetchReport = async () => {
         setLoading(true);
@@ -216,7 +218,7 @@ const Reports = () => {
                 <FileText className="text-slate-700" size={28} />
                 <div>
                     <h2 className="text-2xl font-bold text-slate-800">Reportes</h2>
-                    <p className="text-sm text-slate-500">Consulta ventas, margenes, cotizaciones e historial de busquedas.</p>
+                    <p className="text-sm text-slate-500">Consulta ventas, márgenes, cotizaciones y operación de taller.</p>
                 </div>
             </div>
 
@@ -225,13 +227,16 @@ const Reports = () => {
                     <select
                         value={reportType}
                         onChange={(e) => handleReportTypeChange(e.target.value)}
+                        aria-label="Tipo de informe"
                         className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     >
                         <option value="sales-by-branch">Ventas por Sucursal</option>
                         <option value="product-margins">Margen por Producto</option>
                         <option value="quotations">Cotizaciones emitidas</option>
                         <option value="quotation-search-history">Historial de busquedas</option>
+                        <option value="workshop-operational">Taller operativo</option>
                     </select>
+                    {!isWorkshopReport && <>
                     <input
                         type="date"
                         value={startDate}
@@ -263,15 +268,17 @@ const Reports = () => {
                     >
                         {loading ? 'Generando...' : 'Generar'}
                     </button>
+                    </>}
                 </div>
             </div>
 
+            {isWorkshopReport ? <WorkshopOperationalReport /> :
             <div className="bg-white rounded-lg shadow-md border border-gray-100 p-4">
                 <div className="space-y-6">
                     {renderChart()}
                     {renderTable()}
                 </div>
-            </div>
+            </div>}
         </div>
     );
 };

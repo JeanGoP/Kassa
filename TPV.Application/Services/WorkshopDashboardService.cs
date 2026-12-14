@@ -17,6 +17,7 @@ namespace TPV.Application.Services
         private readonly IRepository<Customer> _customerRepository;
         private readonly IRepository<Sale> _saleRepository;
         private readonly IRepository<Stock> _stockRepository;
+        private readonly IUserService _userService;
 
         public WorkshopDashboardService(
             IRepository<ServiceOrder> orderRepository,
@@ -24,7 +25,8 @@ namespace TPV.Application.Services
             IRepository<Purchase> purchaseRepository,
             IRepository<Customer> customerRepository,
             IRepository<Sale> saleRepository,
-            IRepository<Stock> stockRepository)
+            IRepository<Stock> stockRepository,
+            IUserService userService)
         {
             _orderRepository = orderRepository;
             _workRepository = workRepository;
@@ -32,9 +34,10 @@ namespace TPV.Application.Services
             _customerRepository = customerRepository;
             _saleRepository = saleRepository;
             _stockRepository = stockRepository;
+            _userService = userService;
         }
 
-        public async Task<WorkshopDashboardDto> GetDashboardDataAsync()
+        public async Task<WorkshopDashboardDto> GetDashboardDataAsync(string userId)
         {
             var now = DateTime.Now;
             var today = now.Date;
@@ -42,8 +45,11 @@ namespace TPV.Application.Services
             var last7Days = today.AddDays(-6);
 
             // 1. Fetch relevant orders
-            var allOrders = await _orderRepository.GetAllAsync();
-            var activeOrders = allOrders.Where(o => o.Status != "FINALIZADA" && o.Status != "CANCELADA").ToList();
+            var branchId = await _userService.GetUserBranchIdAsync(userId);
+            var allOrders = branchId.HasValue
+                ? await _orderRepository.GetAsync(o => o.BranchId == branchId)
+                : Array.Empty<ServiceOrder>();
+            var activeOrders = allOrders.Where(o => o.Status is not ("FINALIZADA" or "CERRADA" or "CANCELADA" or "ANULADA")).ToList();
             
             var vehiclesInWorkshop = activeOrders.Count;
             // Open Orders: Those not finalized/canceled
