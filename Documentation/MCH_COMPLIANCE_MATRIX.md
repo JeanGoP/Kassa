@@ -73,6 +73,8 @@ Los expedientes internos de taller aplican permiso de taller y alcance por punto
 
 Las reglas internas de pagador se aplican por empresa y tipo de servicio. El total cobrable de la OT y la factura del cliente excluyen cargos de fábrica e internos. MCH mantiene la trazabilidad de las líneas y usa el criterio de cobro al calcular totales del taller. Los informes 6.1, 6.2 y 6.3 usan el mismo cálculo para pantalla y Excel en la API interna de reportes con permiso y alcance por empresa y punto. El informe 6.2 registra la fecha de finalización por trabajo y permite rastrear las horas contabilizadas hasta la OT, con filtros del vehículo y de la orden. El informe 6.3 reutiliza la disponibilidad de técnicos y las órdenes del punto para la simulación de capacidad y la concentración. El contrato MCH v6 conserva el intercambio de hechos de la OT y sus tiempos estimados y reales.
 
+El informe interno 6.4 lee la base neta y el costo registrado en cada línea de venta y aplica los ajustes según su fecha y efecto en inventario. Se apoya en las clasificaciones comerciales y en las OT para separar mercancía, mano de obra y motos. Para las revisiones de fábrica aplica la tarifa vigente cuando se realizó el servicio y registra el importe en la fecha de reconocimiento configurada por empresa. El detalle identifica líneas pendientes de evidencia. El contrato MCH v6 sigue exponiendo los documentos y su costo original.
+
 Antes de cerrar cualquier cambio relevante:
 
 1. Revisar si toca ventas, compras, inventario, productos, taller, garantias, sucursales, tenants, usuarios o reportes.

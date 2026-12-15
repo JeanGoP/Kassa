@@ -1,10 +1,10 @@
 # MANUAL DEL USUARIO FINAL DE KASSA
 
-**Actualizado el 14 de diciembre de 2026**
+**Actualizado el 15 de diciembre de 2026**
 
 **Alcance:** operación comercial, inventario y posventa.
 
-> Las capturas provienen del ambiente productivo y fueron anonimizadas. Los nombres de campos y botones se presentan en mayúsculas para coincidir con la interfaz.
+> Las capturas usan datos ficticios o anonimizados. Los nombres de campos y botones se presentan en mayúsculas para coincidir con la interfaz.
 
 ## 1. ACCESO Y NAVEGACIÓN
 
@@ -239,6 +239,19 @@ Ante un resultado SIN BASE, revise turnos y ausencias del punto. La concentraci�
 En el ejemplo, 99 h de demanda y 40 h disponibles en promedio por técnico, con una meta de utilización del 85 % y 1,5 bahías por técnico, dan una necesidad de 3 técnicos y 5 bahías.
 
 ![Disponibilidad y órdenes del punto](assets/32d_capacidad_detalle.png)
+
+### UTILIDAD BRUTA DE POSVENTA
+
+1. Abra REPORTES y seleccione UTILIDAD BRUTA. Elija un punto o el consolidado autorizado y un período de hasta 93 días en hora de Colombia.
+2. Puede filtrar por marca, modelo, tipo de orden y técnico de cabecera. Modelo, tipo y técnico se basan en la OT vinculada. Marca toma la del artículo en mercancía y la del vehículo en mano de obra de taller.
+3. Genere el informe. Revise la venta neta, costo histórico, utilidad y margen de repuestos, lubricantes, accesorios e insumos. Kassa excluye las motos y presenta la mano de obra del cliente y de fábrica por separado.
+4. Revise DOCUMENTOS cuando aparezca PENDIENTE DE DATOS. El detalle identifica el documento, la OT cuando corresponde y el dato por verificar. DESCARGAR EXCEL incluye todas las líneas de la última consulta y las hojas Resumen, Puntos, Corrientes y Documentos.
+
+La venta se presenta sin los impuestos registrados en la línea. Las devoluciones y notas crédito aplicadas restan ingreso en su propia fecha. La devolución con reintegro de inventario revierte también el costo histórico. Para la mano de obra de fábrica, Kassa usa la tarifa vigente al realizar la revisión y la fecha confirmada de reconocimiento.
+
+![Informe de utilidad bruta con datos ficticios](assets/32e_utilidad_bruta.png)
+
+![Corrientes y detalle por documento](assets/32f_detalle_utilidad_bruta.png)
 
 ## 12. CONTROLES DIARIOS
 

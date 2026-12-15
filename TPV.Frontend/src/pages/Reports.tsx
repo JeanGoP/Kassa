@@ -6,11 +6,13 @@ import { FileText, Printer, ReceiptText, Search } from 'lucide-react';
 import WorkshopOperationalReport from './WorkshopOperationalReport';
 import TechnicianPerformanceReport from './TechnicianPerformanceReport';
 import WorkshopCapacityReport from './WorkshopCapacityReport';
+import GrossProfitReport from './GrossProfitReport';
 
 const workshopReports = new Map([
     ['workshop-operational', WorkshopOperationalReport],
     ['technician-performance', TechnicianPerformanceReport],
     ['workshop-capacity', WorkshopCapacityReport],
+    ['gross-profit', GrossProfitReport],
 ]);
 
 const formatDateInput = (date: Date) => {
@@ -245,6 +247,7 @@ const Reports = () => {
                         <option value="workshop-operational">Taller operativo</option>
                         <option value="technician-performance">Indicadores de técnicos</option>
                         <option value="workshop-capacity">Capacidad del taller</option>
+                        <option value="gross-profit">Utilidad bruta</option>
                     </select>
                     {!WorkshopReport && <>
                     <input

@@ -247,10 +247,10 @@ def build_docx() -> None:
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     subtitle = doc.add_paragraph("Operación comercial, inventario y posventa", style="Subtitle")
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    version = doc.add_paragraph("Actualizado el 14 de diciembre de 2026")
+    version = doc.add_paragraph("Actualizado el 15 de diciembre de 2026")
     version.alignment = WD_ALIGN_PARAGRAPH.CENTER
     version.paragraph_format.space_before = Pt(22)
-    add_note(doc, "Alcance", "Guía de uso para administradores, cajeros, asesores, personal de inventario y equipo de taller. Las capturas provienen del ambiente productivo y fueron anonimizadas.")
+    add_note(doc, "Alcance", "Guía de uso para administradores, cajeros, asesores, personal de inventario y equipo de taller. Las capturas usan datos ficticios o anonimizados.")
 
     doc.add_page_break()
     add_title(doc, "Contenido y convenciones", 1)
@@ -664,6 +664,21 @@ def build_docx() -> None:
     ], "En el ejemplo, la demanda es de 99 h y cada técnico dispone de 40 h promedio. Con una meta del 85 % y un factor de 1,5 bahías por técnico, Kassa estima 3 técnicos y 5 bahías.")
     add_figure(doc, "32d_capacidad_detalle.png", "Disponibilidad por técnico y órdenes usadas para calcular la concentración.", width=6.35)
 
+    doc.add_page_break()
+    add_procedure(doc, "Consultar la utilidad bruta de posventa", [
+        "Abra REPORTES y seleccione UTILIDAD BRUTA. Elija un período de hasta 93 días y el punto o consolidado autorizado.",
+        "Aplique, si lo necesita, los filtros de marca, modelo, tipo de orden y técnico de cabecera. Modelo, tipo y técnico se basan en la OT vinculada. Marca toma la del artículo en mercancía y la del vehículo en mano de obra de taller.",
+        "Pulse GENERAR INFORME. Revise la utilidad de mercancía y la mano de obra del cliente y de fábrica en el resumen. Compare los puntos y consulte sus incidencias.",
+    ], "Las cifras se expresan en COP sin los impuestos registrados en cada línea. La utilidad de posventa excluye la venta de motos.")
+    add_figure(doc, "32e_utilidad_bruta.png", "Filtros y resultados por punto con datos ficticios.", width=6.35)
+    doc.add_page_break()
+    add_procedure(doc, "Revisar y exportar el detalle de utilidad", [
+        "En CORRIENTES DE MERCANCÍA, consulte la venta neta, el costo, la utilidad y el margen de repuestos, lubricantes, accesorios e insumos.",
+        "Revise DETALLE POR DOCUMENTO si encuentra cifras PENDIENTES DE DATOS. Use el número de factura, ajuste u OT para localizar el dato que falta.",
+        "Pulse DESCARGAR EXCEL para guardar el detalle completo de la última consulta en las hojas Resumen, Puntos, Corrientes y Documentos.",
+    ], "Las devoluciones y notas crédito aplicadas restan venta en la fecha del ajuste. La devolución con reintegro de inventario revierte el costo. La revisión de fábrica se valora con la tarifa vigente al realizarse y se suma en la fecha de reconocimiento.")
+    add_figure(doc, "32f_detalle_utilidad_bruta.png", "Desglose de corrientes y detalle por documento con datos ficticios.", width=6.35)
+
     add_section_break(doc, "12. Controles diarios y solución de problemas", "Estas listas ayudan a mantener la calidad de los datos y resolver los incidentes más comunes sin alterar la trazabilidad.")
     add_title(doc, "Inicio de jornada", 2)
     for item in (
@@ -718,7 +733,7 @@ def build_docx() -> None:
     doc.core_properties.subject = "Operación comercial, inventario y posventa"
     doc.core_properties.author = "Kassa"
     doc.core_properties.keywords = "Kassa, TPV, inventario, taller, posventa, manual"
-    doc.core_properties.comments = "Capturas de producción anonimizadas."
+    doc.core_properties.comments = "Capturas con datos ficticios o anonimizados."
     DOCX_PATH.parent.mkdir(parents=True, exist_ok=True)
     doc.save(DOCX_PATH)
 
@@ -726,11 +741,11 @@ def build_docx() -> None:
 def build_markdown() -> None:
     md = f"""# MANUAL DEL USUARIO FINAL DE KASSA
 
-**Actualizado el 14 de diciembre de 2026**
+**Actualizado el 15 de diciembre de 2026**
 
 **Alcance:** operación comercial, inventario y posventa.
 
-> Las capturas provienen del ambiente productivo y fueron anonimizadas. Los nombres de campos y botones se presentan en mayúsculas para coincidir con la interfaz.
+> Las capturas usan datos ficticios o anonimizados. Los nombres de campos y botones se presentan en mayúsculas para coincidir con la interfaz.
 
 ## 1. ACCESO Y NAVEGACIÓN
 
@@ -965,6 +980,19 @@ Ante un resultado SIN BASE, revise turnos y ausencias del punto. La concentraci�
 En el ejemplo, 99 h de demanda y 40 h disponibles en promedio por técnico, con una meta de utilización del 85 % y 1,5 bahías por técnico, dan una necesidad de 3 técnicos y 5 bahías.
 
 ![Disponibilidad y órdenes del punto](assets/32d_capacidad_detalle.png)
+
+### UTILIDAD BRUTA DE POSVENTA
+
+1. Abra REPORTES y seleccione UTILIDAD BRUTA. Elija un punto o el consolidado autorizado y un período de hasta 93 días en hora de Colombia.
+2. Puede filtrar por marca, modelo, tipo de orden y técnico de cabecera. Modelo, tipo y técnico se basan en la OT vinculada. Marca toma la del artículo en mercancía y la del vehículo en mano de obra de taller.
+3. Genere el informe. Revise la venta neta, costo histórico, utilidad y margen de repuestos, lubricantes, accesorios e insumos. Kassa excluye las motos y presenta la mano de obra del cliente y de fábrica por separado.
+4. Revise DOCUMENTOS cuando aparezca PENDIENTE DE DATOS. El detalle identifica el documento, la OT cuando corresponde y el dato por verificar. DESCARGAR EXCEL incluye todas las líneas de la última consulta y las hojas Resumen, Puntos, Corrientes y Documentos.
+
+La venta se presenta sin los impuestos registrados en la línea. Las devoluciones y notas crédito aplicadas restan ingreso en su propia fecha. La devolución con reintegro de inventario revierte también el costo histórico. Para la mano de obra de fábrica, Kassa usa la tarifa vigente al realizar la revisión y la fecha confirmada de reconocimiento.
+
+![Informe de utilidad bruta con datos ficticios](assets/32e_utilidad_bruta.png)
+
+![Corrientes y detalle por documento](assets/32f_detalle_utilidad_bruta.png)
 
 ## 12. CONTROLES DIARIOS
 
