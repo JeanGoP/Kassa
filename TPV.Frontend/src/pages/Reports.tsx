@@ -7,12 +7,15 @@ import WorkshopOperationalReport from './WorkshopOperationalReport';
 import TechnicianPerformanceReport from './TechnicianPerformanceReport';
 import WorkshopCapacityReport from './WorkshopCapacityReport';
 import GrossProfitReport from './GrossProfitReport';
+import PostSalesAbsorptionReport from './PostSalesAbsorptionReport';
+import { useAuth } from '../context/AuthContext';
 
 const workshopReports = new Map([
     ['workshop-operational', WorkshopOperationalReport],
     ['technician-performance', TechnicianPerformanceReport],
     ['workshop-capacity', WorkshopCapacityReport],
     ['gross-profit', GrossProfitReport],
+    ['post-sales-absorption', PostSalesAbsorptionReport],
 ]);
 
 const formatDateInput = (date: Date) => {
@@ -31,13 +34,15 @@ const formatCurrency = (value: number) =>
 
 const Reports = () => {
     const navigate = useNavigate();
+    const { user } = useAuth();
     const [data, setData] = useState<any[]>([]);
     const [reportType, setReportType] = useState('sales-by-branch');
     const [startDate, setStartDate] = useState(formatDateInput(new Date()));
     const [endDate, setEndDate] = useState(formatDateInput(new Date()));
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
-    const WorkshopReport = workshopReports.get(reportType);
+    const canViewAbsorption = user?.roles?.includes('Admin') && user.permissions?.includes('Menus.Reports.View');
+    const WorkshopReport = reportType !== 'post-sales-absorption' || canViewAbsorption ? workshopReports.get(reportType) : undefined;
 
     const fetchReport = async () => {
         setLoading(true);
@@ -248,6 +253,7 @@ const Reports = () => {
                         <option value="technician-performance">Indicadores de técnicos</option>
                         <option value="workshop-capacity">Capacidad del taller</option>
                         <option value="gross-profit">Utilidad bruta</option>
+                        {canViewAbsorption && <option value="post-sales-absorption">Absorción de posventa</option>}
                     </select>
                     {!WorkshopReport && <>
                     <input

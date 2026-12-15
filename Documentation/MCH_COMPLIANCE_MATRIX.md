@@ -75,6 +75,8 @@ Las reglas internas de pagador se aplican por empresa y tipo de servicio. El tot
 
 El informe interno 6.4 lee la base neta y el costo registrado en cada línea de venta y aplica los ajustes según su fecha y efecto en inventario. Se apoya en las clasificaciones comerciales y en las OT para separar mercancía, mano de obra y motos. Para las revisiones de fábrica aplica la tarifa vigente cuando se realizó el servicio y registra el importe en la fecha de reconocimiento configurada por empresa. El detalle identifica líneas pendientes de evidencia. El contrato MCH v6 sigue exponiendo los documentos y su costo original.
 
+El informe interno 6.5 usa el cálculo de utilidad bruta de 6.4 y los centros de costo registrados en sucursales. Un administrador con permiso de reportes puede adjuntar un CSV del ERP para la empresa activa. La conciliación de importes y la cobertura declarada preceden al cálculo de tasas. El CSV sirve como entrada de la consulta. El contrato de integración de MCH conserva su alcance de lectura de hechos operativos.
+
 Antes de cerrar cualquier cambio relevante:
 
 1. Revisar si toca ventas, compras, inventario, productos, taller, garantias, sucursales, tenants, usuarios o reportes.

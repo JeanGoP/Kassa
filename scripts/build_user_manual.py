@@ -679,6 +679,15 @@ def build_docx() -> None:
     ], "Las devoluciones y notas crédito aplicadas restan venta en la fecha del ajuste. La devolución con reintegro de inventario revierte el costo. La revisión de fábrica se valora con la tarifa vigente al realizarse y se suma en la fecha de reconocimiento.")
     add_figure(doc, "32f_detalle_utilidad_bruta.png", "Desglose de corrientes y detalle por documento con datos ficticios.", width=6.35)
 
+    doc.add_page_break()
+    add_procedure(doc, "Calcular la absorción de posventa", [
+        "Con un usuario administrador y permiso de reportes, abra REPORTES y seleccione ABSORCIÓN DE POSVENTA. Elija el mes y un punto o todos los puntos.",
+        "Pulse DESCARGAR PLANTILLA CSV. Agregue las filas GASTO del ERP con el centro de costo, el área, la cuenta, el documento, la línea y el importe neto en COP.",
+        "En las filas CIERRE, indique SI o NO para ventas, servicio y gastos. Cuando los gastos estén completos, indique el total de control de las filas aplicadas antes de excluir cuentas. Complete también el cierre de gastos sin centro, con cero si corresponde.",
+        "Adjunte el CSV y genere el informe. Compare la fase 1 sobre posventa, la fase 2 sobre posventa y ventas, y la fase 3 sobre las cuatro áreas. Use DESCARGAR EXCEL para revisar gastos y cobertura.",
+    ], "El consolidado incluye una sola vez el gasto sin centro. Si falta cobertura, la utilidad bruta es incompleta o el total de control no concilia, las tasas quedan pendientes. Guarde el CSV para repetir la consulta.")
+    add_figure(doc, "32g_absorcion_posventa.png", "Absorción consolidada y por punto con un cierre ERP ficticio.", width=6.15)
+
     add_section_break(doc, "12. Controles diarios y solución de problemas", "Estas listas ayudan a mantener la calidad de los datos y resolver los incidentes más comunes sin alterar la trazabilidad.")
     add_title(doc, "Inicio de jornada", 2)
     for item in (
@@ -993,6 +1002,16 @@ La venta se presenta sin los impuestos registrados en la línea. Las devolucione
 ![Informe de utilidad bruta con datos ficticios](assets/32e_utilidad_bruta.png)
 
 ![Corrientes y detalle por documento](assets/32f_detalle_utilidad_bruta.png)
+
+### ABSORCIÓN DE POSVENTA
+
+1. Con un usuario administrador y permiso de reportes, abra REPORTES y seleccione ABSORCIÓN DE POSVENTA. Elija el mes y el punto o todos los puntos.
+2. Pulse DESCARGAR PLANTILLA CSV. Mantenga el NIT y los encabezados. Agregue las filas GASTO del ERP con fecha en formato AAAA-MM-DD, centro de costo, área, cuenta, documento, línea, importe neto en COP y estado APLICADO o ERROR. Use POSVENTA, VENTAS, ADMINISTRACION o CARTERA en el campo de área.
+3. En las filas CIERRE, indique SI o NO para ventas completas, servicio completo y gastos completos. Para cada gasto completo, escriba el total de control de las líneas APLICADO antes de las exclusiones. Para gastos sin centro complete la fila de cierre sin punto, con total cero si corresponde. Conserve el archivo separado por punto y coma y use importes sin separadores de miles.
+4. Adjunte el CSV y genere el informe. Compare la fase 1 sobre gasto de posventa, la fase 2 sobre gasto de posventa más ventas y la fase 3 sobre las cuatro áreas. Una tasa desde el 100 % indica que la utilidad bruta cubre los gastos de esa fase.
+5. Consulte las incidencias si falta alguna fuente o el total de control no coincide. DESCARGAR EXCEL incluye las fases, el desglose de gastos, la cobertura y los criterios. Conserve el CSV del ERP para repetir la consulta.
+
+![Absorción consolidada y por punto con datos ficticios](assets/32g_absorcion_posventa.png)
 
 ## 12. CONTROLES DIARIOS
 

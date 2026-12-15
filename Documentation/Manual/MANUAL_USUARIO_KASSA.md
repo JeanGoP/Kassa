@@ -253,6 +253,16 @@ La venta se presenta sin los impuestos registrados en la línea. Las devolucione
 
 ![Corrientes y detalle por documento](assets/32f_detalle_utilidad_bruta.png)
 
+### ABSORCIÓN DE POSVENTA
+
+1. Con un usuario administrador y permiso de reportes, abra REPORTES y seleccione ABSORCIÓN DE POSVENTA. Elija el mes y el punto o todos los puntos.
+2. Pulse DESCARGAR PLANTILLA CSV. Mantenga el NIT y los encabezados. Agregue las filas GASTO del ERP con fecha en formato AAAA-MM-DD, centro de costo, área, cuenta, documento, línea, importe neto en COP y estado APLICADO o ERROR. Use POSVENTA, VENTAS, ADMINISTRACION o CARTERA en el campo de área.
+3. En las filas CIERRE, indique SI o NO para ventas completas, servicio completo y gastos completos. Para cada gasto completo, escriba el total de control de las líneas APLICADO antes de las exclusiones. Para gastos sin centro complete la fila de cierre sin punto, con total cero si corresponde. Conserve el archivo separado por punto y coma y use importes sin separadores de miles.
+4. Adjunte el CSV y genere el informe. Compare la fase 1 sobre gasto de posventa, la fase 2 sobre gasto de posventa más ventas y la fase 3 sobre las cuatro áreas. Una tasa desde el 100 % indica que la utilidad bruta cubre los gastos de esa fase.
+5. Consulte las incidencias si falta alguna fuente o el total de control no coincide. DESCARGAR EXCEL incluye las fases, el desglose de gastos, la cobertura y los criterios. Conserve el CSV del ERP para repetir la consulta.
+
+![Absorción consolidada y por punto con datos ficticios](assets/32g_absorcion_posventa.png)
+
 ## 12. CONTROLES DIARIOS
 
 - Inicio: confirmar empresa/sucursal, abrir caja, revisar citas, órdenes e inventario bajo.
