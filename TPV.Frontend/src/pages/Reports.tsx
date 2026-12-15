@@ -5,6 +5,13 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 import { FileText, Printer, ReceiptText, Search } from 'lucide-react';
 import WorkshopOperationalReport from './WorkshopOperationalReport';
 import TechnicianPerformanceReport from './TechnicianPerformanceReport';
+import WorkshopCapacityReport from './WorkshopCapacityReport';
+
+const workshopReports = new Map([
+    ['workshop-operational', WorkshopOperationalReport],
+    ['technician-performance', TechnicianPerformanceReport],
+    ['workshop-capacity', WorkshopCapacityReport],
+]);
 
 const formatDateInput = (date: Date) => {
     const year = date.getFullYear();
@@ -28,8 +35,7 @@ const Reports = () => {
     const [endDate, setEndDate] = useState(formatDateInput(new Date()));
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
-    const isWorkshopReport = reportType === 'workshop-operational';
-    const isTechnicianReport = reportType === 'technician-performance';
+    const WorkshopReport = workshopReports.get(reportType);
 
     const fetchReport = async () => {
         setLoading(true);
@@ -238,8 +244,9 @@ const Reports = () => {
                         <option value="quotation-search-history">Historial de busquedas</option>
                         <option value="workshop-operational">Taller operativo</option>
                         <option value="technician-performance">Indicadores de técnicos</option>
+                        <option value="workshop-capacity">Capacidad del taller</option>
                     </select>
-                    {!isWorkshopReport && !isTechnicianReport && <>
+                    {!WorkshopReport && <>
                     <input
                         type="date"
                         value={startDate}
@@ -275,7 +282,7 @@ const Reports = () => {
                 </div>
             </div>
 
-            {isWorkshopReport ? <WorkshopOperationalReport /> : isTechnicianReport ? <TechnicianPerformanceReport /> :
+            {WorkshopReport ? <WorkshopReport /> :
             <div className="bg-white rounded-lg shadow-md border border-gray-100 p-4">
                 <div className="space-y-6">
                     {renderChart()}

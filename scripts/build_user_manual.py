@@ -648,6 +648,22 @@ def build_docx() -> None:
     ], "Kassa calcula los totales antes de redondear las horas de cada fila.")
     add_figure(doc, "32b_detalle_indicadores_tecnicos.png", "Detalle de las horas por orden y técnico.", width=6.55)
 
+    doc.add_page_break()
+    add_procedure(doc, "Calcular la capacidad del taller", [
+        "Abra REPORTES y seleccione CAPACIDAD DEL TALLER. Elija el punto y un período de hasta 93 días en hora de Colombia.",
+        "Agregue cada tipo de servicio esperado, su cantidad y sus horas estándar por servicio. La demanda suma cantidad por horas estándar de cada fila.",
+        "Revise la utilización objetivo y las bahías por técnico. Puede ajustarlas para evaluar el escenario. Pulse CALCULAR CAPACIDAD.",
+        "Revise los técnicos y las bahías necesarios. Kassa usa los turnos menos las ausencias, promedia las horas de los técnicos programados y aplica la utilización objetivo. Redondea cada necesidad hacia arriba al entero.",
+    ], "El cálculo requiere horas disponibles. Se incluye a cada técnico programado en el promedio, con cero horas disponibles cuando la ausencia cubre toda su jornada.")
+    add_figure(doc, "32c_capacidad_taller.png", "Escenario de demanda y capacidad calculada para un punto.", width=5.45)
+    doc.add_page_break()
+    add_procedure(doc, "Revisar el detalle de capacidad", [
+        "En DETALLE DE LA SIMULACIÓN, compare la demanda aplicada con las horas programadas y disponibles de cada técnico.",
+        "Para revisar la concentración, consulte las órdenes ingresadas en el período y el técnico principal con más órdenes.",
+        "Pulse DESCARGAR EXCEL para guardar el escenario calculado con las hojas Resumen, Demanda, Técnicos y Órdenes.",
+    ], "En el ejemplo, la demanda es de 99 h y cada técnico dispone de 40 h promedio. Con una meta del 85 % y un factor de 1,5 bahías por técnico, Kassa estima 3 técnicos y 5 bahías.")
+    add_figure(doc, "32d_capacidad_detalle.png", "Disponibilidad por técnico y órdenes usadas para calcular la concentración.", width=6.35)
+
     add_section_break(doc, "12. Controles diarios y solución de problemas", "Estas listas ayudan a mantener la calidad de los datos y resolver los incidentes más comunes sin alterar la trazabilidad.")
     add_title(doc, "Inicio de jornada", 2)
     for item in (
@@ -937,6 +953,18 @@ Las horas disponibles salen de turnos y ausencias. Las trabajadas salen de tramo
 En el detalle por orden, consulte el número de OT, el técnico, sus horas y los avisos de datos faltantes. Use DESCARGAR EXCEL para guardar el resumen, los datos por técnico y todas las órdenes del resultado con los filtros de la última consulta generada. Kassa calcula los totales antes de redondear las horas de cada fila.
 
 ![Detalle por orden y técnico](assets/32b_detalle_indicadores_tecnicos.png)
+
+Para CAPACIDAD DEL TALLER, elija un punto y un período de hasta 93 días. Agregue los tipos de servicio con la cantidad esperada y el tiempo estándar en horas. Revise la utilización objetivo y las bahías por técnico y pulse CALCULAR CAPACIDAD.
+
+La demanda suma cantidad por horas estándar de cada fila. Kassa calcula la jornada neta promedio de los técnicos programados y la multiplica por la utilización objetivo. Divide la demanda entre esas horas efectivas para obtener los técnicos equivalentes. Aplica el factor de bahías al equivalente de técnicos y redondea hacia arriba ambos resultados para mostrar los recursos necesarios.
+
+Ante un resultado SIN BASE, revise turnos y ausencias del punto. La concentración usa las órdenes ingresadas en el período, excluye las anuladas y muestra qué parte corresponde al técnico principal con más órdenes. Descargue el escenario y sus datos en Excel mediante DESCARGAR EXCEL.
+
+![Escenario de capacidad del taller](assets/32c_capacidad_taller.png)
+
+En el ejemplo, 99 h de demanda y 40 h disponibles en promedio por técnico, con una meta de utilización del 85 % y 1,5 bahías por técnico, dan una necesidad de 3 técnicos y 5 bahías.
+
+![Disponibilidad y órdenes del punto](assets/32d_capacidad_detalle.png)
 
 ## 12. CONTROLES DIARIOS
 

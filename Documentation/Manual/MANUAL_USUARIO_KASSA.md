@@ -228,6 +228,18 @@ En el detalle por orden, consulte el número de OT, el técnico, sus horas y los
 
 ![Detalle por orden y técnico](assets/32b_detalle_indicadores_tecnicos.png)
 
+Para CAPACIDAD DEL TALLER, elija un punto y un período de hasta 93 días. Agregue los tipos de servicio con la cantidad esperada y el tiempo estándar en horas. Revise la utilización objetivo y las bahías por técnico y pulse CALCULAR CAPACIDAD.
+
+La demanda suma cantidad por horas estándar de cada fila. Kassa calcula la jornada neta promedio de los técnicos programados y la multiplica por la utilización objetivo. Divide la demanda entre esas horas efectivas para obtener los técnicos equivalentes. Aplica el factor de bahías al equivalente de técnicos y redondea hacia arriba ambos resultados para mostrar los recursos necesarios.
+
+Ante un resultado SIN BASE, revise turnos y ausencias del punto. La concentración usa las órdenes ingresadas en el período, excluye las anuladas y muestra qué parte corresponde al técnico principal con más órdenes. Descargue el escenario y sus datos en Excel mediante DESCARGAR EXCEL.
+
+![Escenario de capacidad del taller](assets/32c_capacidad_taller.png)
+
+En el ejemplo, 99 h de demanda y 40 h disponibles en promedio por técnico, con una meta de utilización del 85 % y 1,5 bahías por técnico, dan una necesidad de 3 técnicos y 5 bahías.
+
+![Disponibilidad y órdenes del punto](assets/32d_capacidad_detalle.png)
+
 ## 12. CONTROLES DIARIOS
 
 - Inicio: confirmar empresa/sucursal, abrir caja, revisar citas, órdenes e inventario bajo.

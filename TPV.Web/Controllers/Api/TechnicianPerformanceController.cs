@@ -1,12 +1,10 @@
 using System.Globalization;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TPV.Application.DTOs;
 using TPV.Application.Interfaces;
 using TPV.Application.Services;
-using TPV.Domain.Entities;
 using TPV.Infrastructure.Identity;
 using TPV.Infrastructure.Persistence;
 using TPV.Web.Reports;
@@ -26,10 +24,10 @@ public sealed class TechnicianPerformanceController(
     [HttpGet("options")]
     public async Task<ActionResult<TechnicianPerformanceOptions>> GetOptions(int? branchId, CancellationToken cancellationToken)
     {
-        var scope = await GetScopeAsync(branchId, cancellationToken);
+        var scope = await WorkshopReportScope.ResolveAsync(db, currentTenant, users, User, branchId, cancellationToken);
         if (scope == null) return Forbid();
 
-        var orders = Orders(scope);
+        var orders = scope.Orders(db);
         var workTechnicians = from work in db.ServiceOrderWorks.AsNoTracking()
                               join order in orders on work.ServiceOrderId equals order.Id
                               where work.IsActive && work.TechnicianId.HasValue
@@ -65,7 +63,7 @@ public sealed class TechnicianPerformanceController(
     public async Task<ActionResult<TechnicianPerformanceReportDto>> Get(
         [FromQuery] TechnicianPerformanceQuery query, CancellationToken cancellationToken)
     {
-        var scope = await GetScopeAsync(query.BranchId, cancellationToken);
+        var scope = await WorkshopReportScope.ResolveAsync(db, currentTenant, users, User, query.BranchId, cancellationToken);
         if (scope == null) return Forbid();
 
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), WorkshopOperationalReport.TimeZone).DateTime);
@@ -80,8 +78,8 @@ public sealed class TechnicianPerformanceController(
         var localFrom = start.ToDateTime(TimeOnly.MinValue);
         var localUntil = end.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
-        var availability = await LoadAvailabilityAsync(scope, query.TechnicianId, start, end, localFrom, localUntil, cancellationToken);
-        var orders = Orders(scope);
+        var availability = await scope.LoadAvailabilityAsync(db, query.TechnicianId, start, end, cancellationToken);
+        var orders = scope.Orders(db);
         var workSessions = db.ServiceOrderWorkSessions.AsNoTracking().Where(session => session.IsActive);
         var sessionQuery = from session in workSessions
                            join order in orders on session.Work.ServiceOrderId equals order.Id
@@ -128,61 +126,6 @@ public sealed class TechnicianPerformanceController(
             $"indicadores-tecnicos-{start:yyyyMMdd}-{end:yyyyMMdd}.xlsx");
     }
 
-    private async Task<List<TechnicianPerformanceAvailability>> LoadAvailabilityAsync(ReportScope scope, int? technicianId,
-        DateOnly start, DateOnly end, DateTime localFrom, DateTime localUntil, CancellationToken cancellationToken)
-    {
-        var points = scope.Points.Where(point => !scope.BranchId.HasValue || point.Id == scope.BranchId)
-            .ToDictionary(point => point.Id, point => point.Name);
-        var pointIds = points.Keys.ToArray();
-        var shifts = await (from shift in db.TechnicianShifts.AsNoTracking()
-                            join person in db.Technicians.AsNoTracking() on shift.TechnicianId equals person.Id
-                            where shift.TenantId == scope.TenantId && person.TenantId == scope.TenantId &&
-                                shift.IsActive && pointIds.Contains(shift.BranchId) && (!technicianId.HasValue || shift.TechnicianId == technicianId) &&
-                                shift.StartsAt < localUntil && shift.EndsAt > localFrom
-                            select new { Shift = shift, person.Name }).ToListAsync(cancellationToken);
-        var absences = await db.TechnicianAbsences.AsNoTracking()
-            .Where(absence => absence.TenantId == scope.TenantId && absence.IsActive && pointIds.Contains(absence.BranchId) &&
-                (!technicianId.HasValue || absence.TechnicianId == technicianId) &&
-                absence.StartsAt < localUntil && absence.EndsAt > localFrom).ToListAsync(cancellationToken);
-
-        var absencesByPoint = absences.ToLookup(absence => absence.BranchId);
-        var availability = new List<TechnicianPerformanceAvailability>();
-        foreach (var group in shifts.GroupBy(row => row.Shift.BranchId))
-        {
-            var names = group.DistinctBy(row => row.Shift.TechnicianId)
-                .ToDictionary(row => row.Shift.TechnicianId, row => row.Name);
-            var totals = TechnicianAvailabilityCalculator.Calculate(start, end, group.Select(row => row.Shift), absencesByPoint[group.Key]);
-            availability.AddRange(totals.Select(total => new TechnicianPerformanceAvailability(group.Key, points[group.Key],
-                total.Key, names[total.Key], total.Value.ScheduledMinutes, total.Value.AvailableMinutes)));
-        }
-        return availability;
-    }
-
-    private IQueryable<ServiceOrder> Orders(ReportScope scope) => db.ServiceOrders.AsNoTracking()
-        .Where(order => order.TenantId == scope.TenantId && order.BranchId != null && order.Branch!.TenantId == scope.TenantId &&
-            (!scope.BranchId.HasValue || order.BranchId == scope.BranchId));
-
-    private async Task<ReportScope?> GetScopeAsync(int? branchId, CancellationToken cancellationToken)
-    {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (string.IsNullOrWhiteSpace(userId) || currentTenant.TenantId is not int tenantId || tenantId <= 0)
-            return null;
-
-        int? assignedBranchId = null;
-        if (!User.IsInRole("Admin"))
-        {
-            assignedBranchId = await users.GetUserBranchIdAsync(userId);
-            if (!assignedBranchId.HasValue || (branchId.HasValue && branchId != assignedBranchId)) return null;
-            branchId = assignedBranchId;
-        }
-
-        var points = await db.Branches.AsNoTracking().Where(point => point.TenantId == tenantId &&
-                (!assignedBranchId.HasValue || point.Id == assignedBranchId))
-            .OrderBy(point => point.Name).ThenBy(point => point.Id)
-            .Select(point => new TechnicianPerformanceOption(point.Id, point.Name)).ToListAsync(cancellationToken);
-        return branchId.HasValue && points.All(point => point.Id != branchId) ? null : new(tenantId, branchId, points);
-    }
-
     private (decimal Minimum, decimal Maximum) UtilizationRange(int tenantId)
     {
         var settings = configuration.GetSection($"Reports:TechnicianPerformance:UtilizationRange:{tenantId}");
@@ -191,5 +134,4 @@ public sealed class TechnicianPerformanceController(
                minimum >= 0 && minimum <= maximum && maximum <= 100 ? (minimum, maximum) : (85m, 95m);
     }
 
-    private sealed record ReportScope(int TenantId, int? BranchId, IReadOnlyList<TechnicianPerformanceOption> Points);
 }
